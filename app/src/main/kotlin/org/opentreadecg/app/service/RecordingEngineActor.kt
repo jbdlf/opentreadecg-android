@@ -191,15 +191,37 @@ class RecordingEngineActor(
         if (active != null) return null
         val config = command.config
         val workspace = repository.createSession(config.mode, command.wallClockMs)
+        val journalWriter = try {
+            WorkoutJournalWriter(workspace.journalFile)
+        } catch (e: IOException) {
+            repository.abortSession(workspace.metadata.sessionId)
+            throw e
+        }
+        val csvWriter = try {
+            if (config.mode.usesH10) EcgCsvWriter(workspace.directory, workspace.filePrefix) else null
+        } catch (e: Exception) {
+            runCatching { journalWriter.close() }
+            repository.abortSession(workspace.metadata.sessionId)
+            throw e
+        }
         val session = ActiveSession(
             id = workspace.metadata.sessionId,
             mode = config.mode,
             clock = SessionClock(command.wallClockMs, command.monotonicNs / NS_PER_MS),
             engine = WorkoutSessionEngine(config.autoLapDistanceM, config.hrZones),
-            journal = WorkoutJournalWriter(workspace.journalFile),
-            csv = if (config.mode.usesH10) EcgCsvWriter(workspace.directory, workspace.filePrefix) else null,
+            journal = journalWriter,
+            csv = csvWriter,
         )
         val now = session.epochMs(command.monotonicNs)
+        // Require the initial Start event to be durable before reporting a successful start.
+        try {
+            session.journal.append(WorkoutJournalEvent.Start(now, config.autoLapDistanceM, config.hrZones))
+        } catch (e: IOException) {
+            runCatching { session.journal.close() }
+            runCatching { session.csv?.close() }
+            repository.abortSession(session.id)
+            throw e
+        }
         session.engine.start(now)
         active = session
         hrZones = config.hrZones
@@ -212,7 +234,6 @@ class RecordingEngineActor(
                 warningKey = null,
             )
         }
-        journal(session, WorkoutJournalEvent.Start(now, config.autoLapDistanceM, config.hrZones))
         if (autoTick) session.ticker = scope.launch { runTicker(session.clock) }
         return workspace.metadata
     }
@@ -361,12 +382,13 @@ class RecordingEngineActor(
     private fun onMarker(command: RecordingCommand.AddMarker) {
         val session = active ?: return
         val text = sanitizeMarker(command.text) ?: return
-        val now = session.epochMs(command.monotonicNs)
-        journal(session, WorkoutJournalEvent.Marker(now, text))
-        session.engine.addMarker(text, now)
+        // Preserve the user's true tap time directly from SessionClock regardless of sensor enqueue ordering.
+        val tapEpochMs = session.clock.nowEpochMs(command.monotonicNs / NS_PER_MS)
+        journal(session, WorkoutJournalEvent.Marker(tapEpochMs, text))
+        session.engine.addMarker(text, tapEpochMs)
         if (!session.ecgStopped) session.csv?.addMarker(session.clock.nowEpochNs(command.monotonicNs), text)
         mutableState.update {
-            it.copy(recentMarkers = (it.recentMarkers + SessionMarker(now, text)).takeLast(RECENT_MARKERS))
+            it.copy(recentMarkers = (it.recentMarkers + SessionMarker(tapEpochMs, text)).takeLast(RECENT_MARKERS))
         }
     }
 
@@ -406,7 +428,12 @@ class RecordingEngineActor(
         mutableState.update { it.copy(workoutState = WorkoutState.FINISHED) }
         val finished = try {
             val ecg = session.csv?.close()
-            repository.finalizeSession(session.id, workout, ecg.takeUnless { session.csv?.hasFailed == true })
+            repository.finalizeSession(
+                sessionId = session.id,
+                workout = workout,
+                ecg = ecg.takeUnless { session.csv?.hasFailed == true },
+                trailingRrMs = ecg?.trailingRrMs.orEmpty(),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -425,8 +452,9 @@ class RecordingEngineActor(
         return finished
     }
 
-    /** Journal trouble is reported but never interrupts the in-memory workout. */
+    /** Journal trouble is reported; sustained storage failure stops retrying so queues stay bounded. */
     private fun journal(session: ActiveSession, event: WorkoutJournalEvent) {
+        if (session.journal.hasFailed) return
         try {
             session.journal.append(event)
         } catch (e: IOException) {

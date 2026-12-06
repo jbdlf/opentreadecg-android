@@ -21,13 +21,22 @@ import org.opentreadecg.core.export.ExportStatus
 import org.opentreadecg.core.export.ExportTargetType
 import org.opentreadecg.core.export.sha256Hex
 
+sealed interface SafLookupResult {
+    data class Found(val displayName: String) : SafLookupResult
+    data object NotFound : SafLookupResult
+    data class Inconclusive(val reason: String) : SafLookupResult
+}
+
+sealed interface SafFindResult {
+    data class Found(val documentUri: String) : SafFindResult
+    data object NotFoundComplete : SafFindResult
+    data class Inconclusive(val reason: String) : SafFindResult
+}
+
 /** Blocking document operations, kept behind an interface so export logic runs in JVM tests. */
 interface SafDocumentGateway {
-    /** Null when the document is gone or unreadable. */
-    fun displayName(documentUri: String): String?
-
-    /** Must throw, rather than return null, when the folder cannot be listed. */
-    fun findByName(treeUri: String, fileName: String): String?
+    fun lookupDocument(documentUri: String): SafLookupResult
+    fun findByName(treeUri: String, fileName: String): SafFindResult
     fun create(treeUri: String, mimeType: String, fileName: String): String
     fun openForOverwrite(documentUri: String): OutputStream
     fun openForRead(documentUri: String): InputStream
@@ -46,8 +55,6 @@ class SafExporter(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val diagnostics: DiagnosticSink = DiagnosticSink.None,
 ) {
-    // Keyed by artifact rather than artifact + folder: one record tracks the export, so two folders
-    // must not update it at once either.
     private val locks = ConcurrentHashMap<Pair<String, String>, Mutex>()
 
     /** Exports each artifact to the folder configured for its type; types without a folder are skipped. */
@@ -72,7 +79,6 @@ class SafExporter(
     ): ArtifactExportRecord? = locks.getOrPut(sessionId to fileName) { Mutex() }.withLock {
         withContext(io) {
             val started = repository.updateExport(sessionId, fileName) {
-                // Holding the lock, a leftover EXPORTING state can only come from an aborted attempt.
                 ExportStateMachine.begin(ExportStateMachine.recover(it), treeUri, forceReexport)
             }
             if (started?.status != ExportStatus.EXPORTING) return@withContext started
@@ -95,15 +101,19 @@ class SafExporter(
     ): ArtifactExportRecord? {
         val fileName = started.expectedFileName
         val local = repository.resolveShareableArtifact(sessionId, fileName) ?: throw LocalArtifactMissing()
+
         var created = false
-        val documentUri = started.exportedDocumentUri?.takeIf { gateway.displayName(it) == fileName }
-            ?: gateway.findByName(treeUri, fileName)
-            ?: gateway.create(treeUri, started.targetType.mimeType(), fileName).also { created = true }
+        val documentUri = resolveOrCreateDestination(started, treeUri, fileName) { created = true }
+
         repository.updateExport(sessionId, fileName) { ExportStateMachine.documentCreated(it, documentUri) }
             ?: return null
 
-        val actualName = gateway.displayName(documentUri).orEmpty()
-        if (actualName == fileName) {
+        val preWriteName = when (val lookup = gateway.lookupDocument(documentUri)) {
+            is SafLookupResult.Found -> lookup.displayName
+            SafLookupResult.NotFound -> ""
+            is SafLookupResult.Inconclusive -> throw InconclusiveProviderError(lookup.reason)
+        }
+        if (preWriteName == fileName) {
             gateway.openForOverwrite(documentUri).use { output ->
                 local.inputStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
@@ -116,17 +126,42 @@ class SafExporter(
                 }
             }
         }
-        // Verified through a fresh stream: the provider's stored bytes and name are what count.
-        val finalName = gateway.displayName(documentUri).orEmpty()
+
+        val finalName = when (val lookup = gateway.lookupDocument(documentUri)) {
+            is SafLookupResult.Found -> lookup.displayName
+            SafLookupResult.NotFound -> ""
+            is SafLookupResult.Inconclusive -> throw InconclusiveProviderError(lookup.reason)
+        }
         val actualSha = gateway.openForRead(documentUri).use(::sha256Hex)
         val result = repository.updateExport(sessionId, fileName) {
             ExportStateMachine.verify(it, finalName, actualSha)
         }
         if (created && finalName.isNotEmpty() && finalName != fileName) {
-            // Remove our own misnamed document so retries do not pile up copies.
             runCatching { gateway.delete(documentUri) }
         }
         return result
+    }
+
+    private fun resolveOrCreateDestination(
+        started: ArtifactExportRecord,
+        treeUri: String,
+        fileName: String,
+        onCreated: () -> Unit,
+    ): String {
+        val existingUri = started.exportedDocumentUri
+        if (existingUri != null) {
+            when (val lookup = gateway.lookupDocument(existingUri)) {
+                is SafLookupResult.Found -> if (lookup.displayName == fileName) return existingUri
+                is SafLookupResult.Inconclusive -> throw InconclusiveProviderError(lookup.reason)
+                SafLookupResult.NotFound -> Unit
+            }
+        }
+        return when (val found = gateway.findByName(treeUri, fileName)) {
+            is SafFindResult.Found -> found.documentUri
+            SafFindResult.NotFoundComplete -> gateway.create(treeUri, started.targetType.mimeType(), fileName)
+                .also { onCreated() }
+            is SafFindResult.Inconclusive -> throw InconclusiveProviderError(found.reason)
+        }
     }
 
     private suspend fun fail(sessionId: String, fileName: String, error: String): ArtifactExportRecord? =
@@ -136,6 +171,11 @@ class SafExporter(
 
     private fun errorCode(error: Exception): String = when (error) {
         is LocalArtifactMissing -> "local_file_missing"
+        is InconclusiveProviderError -> if (error.reason.startsWith("permission_revoked")) {
+            "permission_revoked"
+        } else {
+            "provider_inconclusive"
+        }
         is SecurityException -> "permission_revoked"
         is FileNotFoundException, is IllegalArgumentException -> "destination_missing"
         is IOException -> "io_error"
@@ -143,4 +183,5 @@ class SafExporter(
     }
 
     private class LocalArtifactMissing : IOException()
+    private class InconclusiveProviderError(val reason: String) : IOException(reason)
 }

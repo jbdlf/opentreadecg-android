@@ -131,26 +131,45 @@ class RecordingForegroundService : Service() {
         if (!recording) return
         pendingFinishes++
         scope.launch {
-            startJob?.join()
-            if (recording) {
-                val result = container.recordingActor.finish()
-                recording = false
-                disconnectSensors()
-                val session = result.await()
-                val settings = container.settingsStore.settings.first()
-                if (session != null && settings.autoExportOnFinish) autoExport(session.sessionId, settings)
+            try {
+                startJob?.join()
+                if (recording) {
+                    recording = false
+                    disconnectSensors()
+                    val handoff = launchApplicationFinishAndExport()
+                    withTimeoutOrNull(EXPORT_GRACE_MS) { handoff.join() }
+                }
+            } catch (e: Exception) {
+                container.diagnosticLogger.logError("recording_finish_failed", e)
+            } finally {
+                pendingFinishes--
+                stopIfDone()
             }
-            pendingFinishes--
-            stopIfDone()
         }
     }
 
-    /** Runs in the application scope, so a slow cloud folder delays the service by a bounded time only. */
-    private suspend fun autoExport(sessionId: String, settings: AppSettings) {
-        val export = container.applicationScope.launch {
-            container.safExporter.exportSession(sessionId, settings)
+    /**
+     * Runs finalization and the auto-export decision inside [AppContainer.applicationScope] so service
+     * destruction mid-finish never drops auto-export or leaves resources uncleaned.
+     */
+    private fun launchApplicationFinishAndExport(): Job {
+        val finishDeferred = container.recordingActor.finish()
+        return container.applicationScope.launch {
+            val session = try {
+                finishDeferred.await()
+            } catch (e: Exception) {
+                container.diagnosticLogger.logError("app_finish_await_failed", e)
+                null
+            } ?: return@launch
+            try {
+                val settings = container.settingsStore.settings.first()
+                if (settings.autoExportOnFinish) {
+                    container.safExporter.exportSession(session.sessionId, settings)
+                }
+            } catch (e: Exception) {
+                container.diagnosticLogger.logError("auto_export_handoff_failed", e)
+            }
         }
-        withTimeoutOrNull(EXPORT_GRACE_MS) { export.join() }
     }
 
     private fun disconnectSensors() {
@@ -167,9 +186,10 @@ class RecordingForegroundService : Service() {
 
     override fun onDestroy() {
         if (recording) {
-            // Stopped from outside: the application-scoped actor still saves the session.
-            container.recordingActor.finish()
+            recording = false
             disconnectSensors()
+            // Stopped from outside: application-scoped job still saves and runs auto-export.
+            launchApplicationFinishAndExport()
         }
         releaseWakeLock()
         scope.cancel()

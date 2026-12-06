@@ -33,17 +33,26 @@ class SafExporterTest {
         val documents = LinkedHashMap<String, Document>()
         var created = 0
         var revoked = false
+        var inconclusiveFind = false
+        var inconclusiveLookup = false
         var renameOnCreate: String? = null
         var corruptWrites = false
         var failWrites = false
         var onWrite: () -> Unit = {}
 
-        override fun displayName(documentUri: String) = documents[documentUri]?.name
+        override fun lookupDocument(documentUri: String): SafLookupResult {
+            if (inconclusiveLookup) return SafLookupResult.Inconclusive("provider_busy")
+            val doc = documents[documentUri] ?: return SafLookupResult.NotFound
+            return SafLookupResult.Found(doc.name)
+        }
 
         @Synchronized
-        override fun findByName(treeUri: String, fileName: String): String? {
+        override fun findByName(treeUri: String, fileName: String): SafFindResult {
             if (revoked) throw SecurityException()
-            return documents.entries.find { it.value.tree == treeUri && it.value.name == fileName }?.key
+            val match = documents.entries.find { it.value.tree == treeUri && it.value.name == fileName }?.key
+            if (match != null) return SafFindResult.Found(match)
+            if (inconclusiveFind) return SafFindResult.Inconclusive("provider_loading")
+            return SafFindResult.NotFoundComplete
         }
 
         @Synchronized
@@ -172,6 +181,23 @@ class SafExporterTest {
         assertEquals("permission_revoked", exporter.exportArtifact(id, csvName, "ecg")!!.lastError)
         assertTrue(local(csvName).isNotEmpty())
         assertNull(exporter.exportArtifact(id, "unknown.csv", "ecg"))
+    }
+
+    @Test
+    fun inconclusivePartialListingDoesNotCreateDuplicate() = runBlocking<Unit> {
+        gateway.inconclusiveFind = true
+        val first = exporter.exportArtifact(id, csvName, "ecg")!!
+        assertEquals(ExportStatus.FAILED, first.status)
+        assertEquals("provider_inconclusive", first.lastError)
+        assertEquals(0, gateway.created)
+
+        // Complete listing now reveals the existing file created before crash: reuse it without creating a copy.
+        gateway.inconclusiveFind = false
+        gateway.documents["existing-pre-crash"] = Document("ecg", csvName)
+        val second = exporter.exportArtifact(id, csvName, "ecg")!!
+        assertEquals(ExportStatus.EXPORTED, second.status)
+        assertEquals("existing-pre-crash", second.exportedDocumentUri)
+        assertEquals(0, gateway.created)
     }
 
     @Test

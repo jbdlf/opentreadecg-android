@@ -29,6 +29,7 @@ import org.opentreadecg.core.export.ExportStateMachine
 import org.opentreadecg.core.export.ExportTargetType
 import org.opentreadecg.core.export.sha256Hex
 import org.opentreadecg.core.fit.FitActivityWriter
+import org.opentreadecg.core.workout.LapTrigger
 import org.opentreadecg.core.workout.WorkoutResult
 
 /** Private files of a session being recorded. */
@@ -92,23 +93,47 @@ class SessionRepository(
         }
     }
 
+    /** Removes a session whose startup failed before recording began. */
+    suspend fun abortSession(sessionId: String) = withContext(io) {
+        try {
+            locked { sessions ->
+                if (sessions[sessionId]?.inProgress == true) remove(sessions, sessionId)
+            }
+        } finally {
+            release(sessionId)
+        }
+    }
+
     /**
      * Publishes a session's artifacts. Pass a null [ecg] when the CSV writer failed, so whatever it left
-     * behind is salvaged. If this throws, the session stays recoverable by [recoverInterruptedSessions].
+     * behind is salvaged. [trailingRrMs] is persisted before moving artifacts so interrupted finalization
+     * never loses unmatched RR intervals.
      */
     suspend fun finalizeSession(
         sessionId: String,
         workout: WorkoutResult,
         ecg: EcgRecordingResult?,
+        trailingRrMs: List<Double> = ecg?.trailingRrMs.orEmpty(),
     ): SessionMetadata = withContext(io) {
         try {
-            val current = locked { requireNotNull(it[sessionId]) }
+            val current = locked { sessions ->
+                val stored = requireNotNull(sessions[sessionId])
+                if (trailingRrMs.isNotEmpty() && stored.trailingRrMs != trailingRrMs) {
+                    val withTrailing = stored.copy(
+                        trailingRrCount = trailingRrMs.size,
+                        trailingRrMs = trailingRrMs,
+                    )
+                    save(sessions, withTrailing)
+                    withTrailing
+                } else {
+                    stored
+                }
+            }
             val finished = if (ecg == null) {
                 publish(current, workout, salvageCsvParts(current))
             } else {
                 val parts = ecg.parts.map { CsvPart(it.file, it.sha256Hex) }
                 publish(current, workout, EcgData(parts, ecg.sampleCount))
-                    .copy(trailingRrCount = ecg.trailingRrMs.size, trailingRrMs = ecg.trailingRrMs)
             }
             locked { save(it, finished) }
             finished
@@ -142,13 +167,17 @@ class SessionRepository(
         val ecg = salvageCsvParts(session)
         val journal = journalFile(session.sessionId)
         val workout = replayJournal(journal)
-        // An unreadable journal is kept for inspection; only a session that recorded nothing is dropped.
+        // An unreadable journal is kept for inspection; only a session with no durable progress is dropped.
         val recordedNothing = if (workout == null) {
             journal.length() == 0L
         } else {
-            workout.samples.isEmpty() && workout.markers.isEmpty()
+            workout.samples.isEmpty() &&
+                workout.markers.isEmpty() &&
+                workout.distanceM <= 0.0 &&
+                workout.caloriesKcal <= 0.0 &&
+                workout.laps.none { it.trigger != LapTrigger.SESSION_END || it.distanceM > 0.0 || it.timerMs > 0L }
         }
-        if (ecg.parts.isEmpty() && recordedNothing) {
+        if (ecg.parts.isEmpty() && session.trailingRrMs.isEmpty() && recordedNothing) {
             locked { remove(it, session.sessionId) }
             return null
         }

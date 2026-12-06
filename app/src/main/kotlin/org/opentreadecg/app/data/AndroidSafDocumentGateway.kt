@@ -17,15 +17,26 @@ class AndroidSafDocumentGateway(private val resolver: ContentResolver) : SafDocu
         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
     )
 
-    override fun displayName(documentUri: String): String? = try {
-        resolver.query(Uri.parse(documentUri), arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-    } catch (_: Exception) {
-        // Providers report a deleted document with several exception types, SecurityException included.
-        null
+    override fun lookupDocument(documentUri: String): SafLookupResult = try {
+        val cursor = resolver.query(Uri.parse(documentUri), arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
+            ?: return SafLookupResult.Inconclusive("null_cursor")
+        cursor.use {
+            if (it.moveToFirst()) {
+                val name = it.getString(0)
+                if (name != null) SafLookupResult.Found(name) else SafLookupResult.NotFound
+            } else {
+                SafLookupResult.NotFound
+            }
+        }
+    } catch (_: FileNotFoundException) {
+        SafLookupResult.NotFound
+    } catch (e: SecurityException) {
+        SafLookupResult.Inconclusive("permission_revoked:${e.javaClass.simpleName}")
+    } catch (e: Exception) {
+        SafLookupResult.Inconclusive("provider_error:${e.javaClass.simpleName}")
     }
 
-    override fun findByName(treeUri: String, fileName: String): String? {
+    override fun findByName(treeUri: String, fileName: String): SafFindResult {
         val tree = Uri.parse(treeUri)
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(
             tree,
@@ -33,14 +44,26 @@ class AndroidSafDocumentGateway(private val resolver: ContentResolver) : SafDocu
         )
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
         val cursor = resolver.query(children, columns, null, null, null)
-            ?: throw IOException("Folder cannot be listed")
+            ?: return SafFindResult.Inconclusive("null_cursor")
         return cursor.use {
             while (it.moveToNext()) {
                 if (it.getString(1) == fileName && it.getString(2) != Document.MIME_TYPE_DIR) {
-                    return@use DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)).toString()
+                    return@use SafFindResult.Found(
+                        DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)).toString(),
+                    )
                 }
             }
-            null
+            val extras = it.extras
+            if (extras != null) {
+                if (extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) {
+                    return@use SafFindResult.Inconclusive("provider_loading")
+                }
+                val error = extras.getString(DocumentsContract.EXTRA_ERROR)
+                if (!error.isNullOrBlank()) {
+                    return@use SafFindResult.Inconclusive("provider_error")
+                }
+            }
+            SafFindResult.NotFoundComplete
         }
     }
 

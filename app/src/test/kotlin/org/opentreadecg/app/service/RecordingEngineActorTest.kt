@@ -311,6 +311,19 @@ class RecordingEngineActorTest {
     }
 
     @Test
+    fun markerPreservesTapTimeWhenSensorEventEnqueuedAhead() = rigTest {
+        val started = start(RecordingMode.H10_AND_TREADMILL)!!
+        val startMs = started.startEpochMs
+        val markerMono = nowNs + 2_000_000_000L
+        val laterSensorMono = nowNs + 5_000_000_000L
+        // Sensor event at t+5s arrives in actor queue BEFORE marker tapped at t+2s
+        actor.submit(RecordingCommand.Ftms(FtmsTreadmillReading(speedKmh = 9.0, totalDistanceM = 10), laterSensorMono))
+        actor.submit(RecordingCommand.AddMarker("supine", markerMono))
+        val finished = actor.finish().await()!!
+        assertEquals(listOf(startMs + 2_000L), finished.markers.map { it.epochMs })
+    }
+
+    @Test
     fun markersAreSanitizedAndBounded() {
         assertNull(RecordingEngineActor.sanitizeMarker(" \n\t "))
         assertEquals("a b", RecordingEngineActor.sanitizeMarker("a\tb"))

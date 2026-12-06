@@ -117,6 +117,9 @@ class SessionRepositoryRecoveryTest {
             "1773568900000000000,0.1",
             "\u0000".repeat(4096) + "\n" + rows(3, 500),
             "1773568900000000000,0.1,,\n",
+            "1773568900000000000,..,-1,0,\"unclosed\n",
+            "1773568900000000000,0.1,-1,,\n",
+            "1773568900000000000,0.1,,0,\n",
             rows(1, 0),
             "x".repeat(20_000) + "\n",
         )
@@ -125,7 +128,26 @@ class SessionRepositoryRecoveryTest {
             file.writeText(HEADER + rows(50) + tail)
             assertEquals("Case $index", 50L, EcgCsvSalvage.repair(file, 0)!!.rows)
             assertEquals("Case $index", HEADER + rows(50), file.readText())
+            assertEquals("Case $index passes validator", 50L, EcgCsvValidator.validate(listOf(file)).sampleCount)
         }
+    }
+
+    @Test
+    fun crashAfterFtmsProgressAndManualLapBeforeFirstTickIsNotDeleted() = runBlocking<Unit> {
+        val workspace = newProcess().createSession(RecordingMode.TREADMILL_ONLY, START_MS)
+        val id = workspace.metadata.sessionId
+        WorkoutJournalWriter(workspace.journalFile).use { journal ->
+            journal.append(WorkoutJournalEvent.Start(START_MS))
+            journal.append(WorkoutJournalEvent.Ftms(START_MS + 200, FtmsTreadmillReading(speedKmh = 9.0, totalDistanceM = 100)))
+            journal.append(WorkoutJournalEvent.Ftms(START_MS + 600, FtmsTreadmillReading(speedKmh = 9.0, totalDistanceM = 115)))
+            journal.append(WorkoutJournalEvent.ManualLap(START_MS + 800))
+        }
+        val recovered = newProcess().recoverInterruptedSessions().single()
+        assertEquals(id, recovered.sessionId)
+        assertEquals(15.0, recovered.distanceM, 0.0)
+        assertEquals(1, recovered.lapCount)
+        val fit = FitSummaryReader.read(artifact(id, "${workspace.filePrefix}.fit"))
+        assertEquals(15.0, fit.distanceM!!, 0.0)
     }
 
     @Test

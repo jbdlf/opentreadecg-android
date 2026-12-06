@@ -16,6 +16,7 @@ import com.polar.sdk.api.model.PolarHrData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.opentreadecg.app.data.DiagnosticSink
 import org.opentreadecg.app.data.logError
 import org.opentreadecg.app.model.BleConnectionState
@@ -92,6 +95,7 @@ class PolarH10Controller(
 
     // SDK calls run in order and outside [lock], because SDK callbacks take [lock] themselves.
     private val sdkCommands = Dispatchers.Default.limitedParallelism(1)
+    private val streamLifecycleMutex = Mutex()
 
     private val readyFeatures = MutableStateFlow<Set<PolarBleSdkFeature>>(emptySet())
 
@@ -185,19 +189,29 @@ class PolarH10Controller(
     }
 
     private fun startStreamsLocked(deviceId: String) {
-        streamJob?.cancel()
+        val oldJob = streamJob
+        streamJob = null
         lastActionNs = SystemClock.elapsedRealtimeNanos()
         val current = ++generation
-        streamJob = scope.launch {
-            launch {
-                keepCollecting("ecg", PolarBleSdkFeature.FEATURE_POLAR_ONLINE_STREAMING) {
-                    val settings = api.requestStreamSettings(deviceId, PolarBleApi.PolarDeviceDataType.ECG)
-                    api.startEcgStreaming(deviceId, settings.maxSettings()).collect { onEcg(current, it) }
-                }
-            }
-            launch {
-                keepCollecting("hr", PolarBleSdkFeature.FEATURE_HR) {
-                    api.startHrStreaming(deviceId).collect { onHr(current, it) }
+        scope.launch {
+            streamLifecycleMutex.withLock {
+                // Wait for old collectors to complete SDK PMD teardown before launching replacements.
+                oldJob?.cancelAndJoin()
+                synchronized(lock) {
+                    if (target != deviceId || generation != current) return@withLock
+                    streamJob = scope.launch {
+                        launch {
+                            keepCollecting("ecg", PolarBleSdkFeature.FEATURE_POLAR_ONLINE_STREAMING) {
+                                val settings = api.requestStreamSettings(deviceId, PolarBleApi.PolarDeviceDataType.ECG)
+                                api.startEcgStreaming(deviceId, settings.maxSettings()).collect { onEcg(current, it) }
+                            }
+                        }
+                        launch {
+                            keepCollecting("hr", PolarBleSdkFeature.FEATURE_HR) {
+                                api.startHrStreaming(deviceId).collect { onHr(current, it) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -220,31 +234,35 @@ class PolarH10Controller(
     }
 
     private fun onEcg(streamGeneration: Long, data: PolarEcgData) {
-        if (streamGeneration != generation) return
-        val now = SystemClock.elapsedRealtimeNanos()
         val samples = data.samples.filterIsInstance<EcgSample>()
         if (samples.isEmpty()) return
-        lastEcgNs = now
-        listener?.onEcgBatch(
-            EcgBatch(
-                sensorNs = LongArray(samples.size) { samples[it].timeStamp },
-                microvolts = IntArray(samples.size) { samples[it].voltage },
-                monotonicNs = now,
-            ),
+        val now = SystemClock.elapsedRealtimeNanos()
+        val batch = EcgBatch(
+            sensorNs = LongArray(samples.size) { samples[it].timeStamp },
+            microvolts = IntArray(samples.size) { samples[it].voltage },
+            monotonicNs = now,
         )
+        synchronized(lock) {
+            if (streamGeneration != generation) return
+            lastEcgNs = now
+            listener?.onEcgBatch(batch)
+        }
     }
 
     private fun onHr(streamGeneration: Long, data: PolarHrData) {
-        if (streamGeneration != generation) return
+        if (data.samples.isEmpty()) return
         val now = SystemClock.elapsedRealtimeNanos()
-        for (sample in data.samples) {
-            mutableStatus.update {
-                it.copy(
-                    contactStatus = sample.contactStatus.takeIf { sample.contactStatusSupported },
-                    contactSupported = sample.contactStatusSupported,
-                )
+        synchronized(lock) {
+            if (streamGeneration != generation) return
+            for (sample in data.samples) {
+                mutableStatus.update {
+                    it.copy(
+                        contactStatus = sample.contactStatus.takeIf { sample.contactStatusSupported },
+                        contactSupported = sample.contactStatusSupported,
+                    )
+                }
+                listener?.onHeartRate(HrPacket(sample.hr, sample.rrs, sample.rrsMs, now))
             }
-            listener?.onHeartRate(HrPacket(sample.hr, sample.rrs, sample.rrsMs, now))
         }
     }
 

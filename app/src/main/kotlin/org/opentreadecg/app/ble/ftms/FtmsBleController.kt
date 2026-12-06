@@ -203,11 +203,15 @@ class FtmsBleController(
             session.descriptorWritten.awaitStep("subscribe", STEP_TIMEOUT_MS)
 
             synchronized(lock) {
-                if (connectionGeneration == session.generation) setState(BleConnectionState.CONNECTED)
+                if (connectionGeneration == session.generation) {
+                    session.acceptingNotifications = true
+                    setState(BleConnectionState.CONNECTED)
+                }
             }
             onStreaming()
             session.disconnected.await()
         } finally {
+            synchronized(lock) { session.acceptingNotifications = false }
             runCatching { gatt.disconnect() }
             gatt.close()
         }
@@ -223,11 +227,13 @@ class FtmsBleController(
         val servicesDiscovered = CompletableDeferred<Unit>()
         val descriptorWritten = CompletableDeferred<Unit>()
         val disconnected = CompletableDeferred<Unit>()
+        var acceptingNotifications = false // guarded by [lock]
 
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                 connected.complete(Unit)
             } else if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
+                synchronized(lock) { acceptingNotifications = false }
                 val error = IOException("GATT disconnected: $status")
                 diagnostics.log("ftms_gatt_disconnected", mapOf("status" to status))
                 connected.completeExceptionally(error)
@@ -259,7 +265,7 @@ class FtmsBleController(
             if (characteristic.uuid != TREADMILL_DATA) return
             val now = SystemClock.elapsedRealtimeNanos()
             synchronized(lock) {
-                if (connectionGeneration != generation) return
+                if (connectionGeneration != generation || !acceptingNotifications) return
                 decoder.accept(value, now / 1_000_000L)?.let { listener?.onReading(it, now) }
             }
         }

@@ -13,17 +13,39 @@ private val journalJson = Json { ignoreUnknownKeys = true }
 
 /**
  * Append-only event log. Transitions are synced immediately and streaming events every
- * [syncIntervalMs]. Events that could not be written stay queued in order for the next attempt, so a
- * temporary I/O error never leaves a torn line or a gap in the middle of the file.
+ * [syncIntervalMs]. The parent directory is synced on creation so the journal's directory entry
+ * survives sudden power loss. Pending retries are bounded so a permanently full disk degrades
+ * cleanly instead of growing memory without limit.
  */
-class WorkoutJournalWriter(file: File, private val syncIntervalMs: Long = 10_000L) : Closeable {
-    private val output = RandomAccessFile(file, "rw").apply { seek(length()) }
+class WorkoutJournalWriter(
+    file: File,
+    private val syncIntervalMs: Long = 10_000L,
+    private val maxPendingEvents: Int = DEFAULT_MAX_PENDING,
+) : Closeable {
+    private val output: RandomAccessFile
     private val pending = ArrayDeque<ByteArray>()
-    private var goodOffset = output.length()
+    private var goodOffset: Long
     private var lastSyncMs: Long? = null
+    var hasFailed = false
+        private set
+
+    init {
+        val existed = file.exists()
+        output = RandomAccessFile(file, "rw").apply { seek(length()) }
+        goodOffset = output.length()
+        if (!existed) {
+            file.parentFile?.let(DurableFiles::syncDirectory)
+        }
+    }
 
     @Throws(IOException::class)
     fun append(event: WorkoutJournalEvent) {
+        if (hasFailed) throw IOException("Journal writer failed after sustained storage error")
+        if (pending.size >= maxPendingEvents) {
+            hasFailed = true
+            pending.clear()
+            throw IOException("Journal pending queue limit ($maxPendingEvents) exceeded")
+        }
         val line = journalJson.encodeToString(WorkoutJournalEvent.serializer(), event) + "\n"
         pending.addLast(line.toByteArray())
         writePending()
@@ -54,6 +76,10 @@ class WorkoutJournalWriter(file: File, private val syncIntervalMs: Long = 10_000
             is WorkoutJournalEvent.PolarHr, is WorkoutJournalEvent.Tick,
             -> false
         }
+
+    companion object {
+        const val DEFAULT_MAX_PENDING = 128
+    }
 }
 
 /** Replays every intact event before the first torn line, or returns null without a usable start event. */
