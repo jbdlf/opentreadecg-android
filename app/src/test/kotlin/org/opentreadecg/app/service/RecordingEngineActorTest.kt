@@ -324,6 +324,26 @@ class RecordingEngineActorTest {
     }
 
     @Test
+    fun preEcgHeartRatePacketsDoNotPileUpOnOpeningCsvRows() = rigTest {
+        start(RecordingMode.H10_ONLY)!!
+        // Three HR packets arrive during a 3-second PMD ECG startup delay before any ECG batch
+        nowNs += SECOND_NS
+        heartRate(80, 750, 760)
+        nowNs += SECOND_NS
+        heartRate(82, 730, 740)
+        nowNs += SECOND_NS
+        heartRate(85, 700)
+        // First ECG batch arrives 0.5 s after the latest HR packet
+        nowNs += SECOND_NS / 2
+        ecgSecond()
+        val finished = actor.finish().await()!!
+        val rows = csv(finished).single().readLines().drop(1)
+        val rrRows = rows.map { it.split(",")[3] }.filter { it.isNotEmpty() }
+        // Only the single fresh pre-ECG HR packet (700/1024 s -> 683.59 ms) should appear, not all 5!
+        assertEquals(1, rrRows.size)
+    }
+
+    @Test
     fun markersAreSanitizedAndBounded() {
         assertNull(RecordingEngineActor.sanitizeMarker(" \n\t "))
         assertEquals("a b", RecordingEngineActor.sanitizeMarker("a\tb"))

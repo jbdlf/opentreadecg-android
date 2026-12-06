@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.opentreadecg.app.ui.components.EcgPlayhead
+import org.opentreadecg.app.ui.components.highPassFilterInto
 
 class EcgPlayheadTest {
     private val frameNs = 16_666_667L
@@ -35,5 +36,15 @@ class EcgPlayheadTest {
         assertFalse(playhead.advance(1 + 60 * frameNs, 500))
         assertTrue(playhead.advance(1 + 61 * frameNs, 2_000))
         assertEquals(1_870, playhead.position)
+    }
+
+    @Test
+    fun `display high-pass filter removes DC offset while preserving sharp QRS pulse`() {
+        val raw = FloatArray(520) { 1.4f } // +1.4 mV dry-strap DC offset
+        raw[400] = 2.4f // +1.0 mV sharp R-peak pulse above baseline
+        val filtered = FloatArray(520)
+        highPassFilterInto(raw, filtered, raw.size)
+        assertTrue("DC baseline should settle near 0, got ${filtered[399]}", kotlin.math.abs(filtered[399]) < 0.05f)
+        assertTrue("QRS pulse should preserve amplitude, got ${filtered[400]}", filtered[400] > 0.85f)
     }
 }

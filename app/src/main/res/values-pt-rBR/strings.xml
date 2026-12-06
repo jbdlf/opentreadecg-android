@@ -130,6 +130,9 @@
     <string name="ecg_gain_1_0">±1.0 mV</string>
     <string name="ecg_gain_1_5">±1.5 mV</string>
     <string name="ecg_gain_2_5">±2.5 mV</string>
+    <string name="ecg_filter_stabilized">Estabilizado</string>
+    <string name="ecg_filter_raw">Bruto</string>
+    <string name="ecg_toggle_filter">Alternar filtro visual de linha de base</string>
     <string name="ecg_paper_scale">Quadro: 0.2 s × 0.5 mV</string>
     <string name="ecg_live">Ao vivo</string>
     <string name="ecg_waiting">Aguardando sinal</string>
@@ -144,6 +147,7 @@
     <string name="metric_rr">Último RR</string>
     <string name="metric_rr_count">Intervalos RR</string>
     <string name="metric_ecg_samples">Amostras ECG</string>
+    <string name="metric_samples_short">Amostras</string>
     <string name="metric_avg_pace">Ritmo médio</string>
     <string name="metric_ascent">Subida</string>
     <string name="metric_descent">Descida</string>

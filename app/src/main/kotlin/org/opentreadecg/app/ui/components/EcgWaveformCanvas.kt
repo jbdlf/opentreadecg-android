@@ -67,9 +67,28 @@ private const val VISIBLE_SAMPLES = VISIBLE_SECONDS * SAMPLES_PER_SECOND
 private const val SWEEP_GAP_SAMPLES = 24
 private const val BASELINE_SMOOTHING = 0.04f
 
+/** 1st-order ~0.5 Hz DC-blocking high-pass alpha at 130 Hz (display-only; CSV is always raw). */
+internal const val DISPLAY_HP_ALPHA = 0.9764f
+
+/** Zero-allocation display-only baseline stabilizer over [count] samples in [source]. */
+internal fun highPassFilterInto(source: FloatArray, dest: FloatArray, count: Int, alpha: Float = DISPLAY_HP_ALPHA) {
+    if (count <= 0) return
+    dest[0] = 0f
+    var prevY = 0f
+    var prevX = source[0]
+    for (i in 1 until count) {
+        val x = source[i]
+        val y = alpha * (prevY + x - prevX)
+        dest[i] = y
+        prevY = y
+        prevX = x
+    }
+}
+
 /** Everything the trace needs, allocated once. Only touched on the UI thread. */
 private class EcgTrace(private val buffer: EcgRingBuffer) {
     private val samples = FloatArray(BUFFER_SAMPLES)
+    private val filtered = FloatArray(BUFFER_SAMPLES)
     private val path = Path()
     private val playhead = EcgPlayhead(maxBacklog = BUFFER_SAMPLES - VISIBLE_SAMPLES)
     private var count = 0
@@ -87,6 +106,7 @@ private class EcgTrace(private val buffer: EcgRingBuffer) {
             count = newCount
             writeSeq = newSeq
             if (cleared || newCount == 0) hasBaseline = false
+            highPassFilterInto(samples, filtered, count)
         }
         if (playhead.advance(frameNs, newSeq) || cleared) {
             updateBaseline()
@@ -94,7 +114,7 @@ private class EcgTrace(private val buffer: EcgRingBuffer) {
         }
     }
 
-    /** Centers the trace on its slowly moving average. The shape of the signal is not filtered. */
+    /** Centers the raw trace on its slowly moving average. */
     private fun updateBaseline() {
         if (count == 0) return
         var sum = 0f
@@ -104,12 +124,21 @@ private class EcgTrace(private val buffer: EcgRingBuffer) {
         hasBaseline = true
     }
 
-    fun draw(scope: DrawScope, halfRangeMv: Float, color: Color, stroke: Stroke, headRadius: Float) = with(scope) {
+    fun draw(
+        scope: DrawScope,
+        halfRangeMv: Float,
+        stabilizeBaseline: Boolean,
+        color: Color,
+        stroke: Stroke,
+        headRadius: Float,
+    ) = with(scope) {
         frame
         val firstSeq = writeSeq - count
         val end = minOf(playhead.position, writeSeq)
         val start = maxOf(firstSeq, end - VISIBLE_SAMPLES + SWEEP_GAP_SAMPLES)
         if (end - start < 2) return@with
+        val activeSamples = if (stabilizeBaseline) filtered else samples
+        val centerOffset = if (stabilizeBaseline) 0f else baselineMv
         val pxPerSample = size.width / VISIBLE_SAMPLES
         val centerY = size.height / 2
         val pxPerMv = centerY / halfRangeMv
@@ -119,7 +148,7 @@ private class EcgTrace(private val buffer: EcgRingBuffer) {
         for (i in (start - firstSeq).toInt() until (end - firstSeq).toInt()) {
             val column = ((firstSeq + i) % VISIBLE_SAMPLES).toInt()
             x = column * pxPerSample
-            y = (centerY - (samples[i] - baselineMv) * pxPerMv).coerceIn(0f, size.height)
+            y = (centerY - (activeSamples[i] - centerOffset) * pxPerMv).coerceIn(0f, size.height)
             if (column == 0 || firstSeq + i == start) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, color, style = stroke)
@@ -129,7 +158,8 @@ private class EcgTrace(private val buffer: EcgRingBuffer) {
 
 /**
  * Live ECG that sweeps left to right over calibrated paper. Runs on the frame clock, independent of the
- * 1 Hz metrics. Tapping cycles the vertical scale.
+ * 1 Hz metrics. Tapping the waveform cycles the vertical scale; the filter pill toggles display-only
+ * 0.5 Hz baseline stabilization without altering the raw recorded CSV.
  */
 @Composable
 fun EcgWaveform(
@@ -141,6 +171,7 @@ fun EcgWaveform(
     modifier: Modifier = Modifier,
 ) {
     var gain by rememberSaveable { mutableStateOf(EcgGain.NORMAL) }
+    var stabilizeBaseline by rememberSaveable { mutableStateOf(true) }
     val trace = remember(buffer) { EcgTrace(buffer) }
     val colors = MaterialTheme.colorScheme
     val signal = LocalSignalColors.current
@@ -170,17 +201,34 @@ fun EcgWaveform(
             .height(height)
             .clip(MaterialTheme.shapes.medium)
             .background(colors.surfaceContainerLow)
-            .clickable(onClickLabel = stringResource(R.string.ecg_change_scale)) { gain = gain.next() }
             .semantics { contentDescription = description },
     ) {
-        Box(Modifier.weight(1f)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(R.string.ecg_change_scale)) { gain = gain.next() },
+        ) {
             EcgPaper(gain.halfRangeMv, signal.ecg)
-            EcgTraceCanvas(trace, gain.halfRangeMv, if (signalFresh) signal.ecg else colors.outline)
+            EcgTraceCanvas(
+                trace = trace,
+                halfRangeMv = gain.halfRangeMv,
+                stabilizeBaseline = stabilizeBaseline,
+                color = if (signalFresh) signal.ecg else colors.outline,
+            )
+            if (!noSkinContact) {
+                Text(
+                    text = stringResource(R.string.ecg_paper_scale),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant.copy(alpha = 0.75f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
         }
         // Below the trace, so nothing ever covers a beat.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
@@ -190,26 +238,45 @@ fun EcgWaveform(
                     else -> StatusPill(stringResource(R.string.ecg_waiting), signal.neutral)
                 }
             }
-            if (!noSkinContact) {
-                Text(
-                    text = stringResource(R.string.ecg_paper_scale),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            StatusPill(stringResource(gain.label), colors.onSurface, showDot = false)
+            StatusPill(
+                text = stringResource(if (stabilizeBaseline) R.string.ecg_filter_stabilized else R.string.ecg_filter_raw),
+                color = if (stabilizeBaseline) signal.ecg else colors.onSurfaceVariant,
+                showDot = false,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable(onClickLabel = stringResource(R.string.ecg_toggle_filter)) {
+                        stabilizeBaseline = !stabilizeBaseline
+                    },
+            )
+            StatusPill(
+                text = stringResource(gain.label),
+                color = colors.onSurface,
+                showDot = false,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable(onClickLabel = stringResource(R.string.ecg_change_scale)) {
+                        gain = gain.next()
+                    },
+            )
         }
     }
 }
 
 @Composable
-private fun EcgTraceCanvas(trace: EcgTrace, halfRangeMv: Float, color: Color) {
+private fun EcgTraceCanvas(
+    trace: EcgTrace,
+    halfRangeMv: Float,
+    stabilizeBaseline: Boolean,
+    color: Color,
+) {
     val density = LocalDensity.current
     val stroke = remember(density) {
         Stroke(with(density) { 1.75.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
     }
     val headRadius = with(density) { 3.5.dp.toPx() }
-    Canvas(Modifier.fillMaxSize().graphicsLayer()) { trace.draw(this, halfRangeMv, color, stroke, headRadius) }
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        trace.draw(this, halfRangeMv, stabilizeBaseline, color, stroke, headRadius)
+    }
 }
 
 /**

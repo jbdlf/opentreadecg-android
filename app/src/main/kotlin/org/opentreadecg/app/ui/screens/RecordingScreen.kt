@@ -331,7 +331,7 @@ private fun HeartConsole(live: LiveRecordingSnapshot) {
             style = Readout.small,
         )
         MetricTile(stringResource(R.string.metric_rr_count), Formatting.count(live.rrCount.toLong()), style = Readout.small)
-        MetricTile(stringResource(R.string.metric_ecg_samples), Formatting.count(live.ecgSampleCount), style = Readout.small)
+        MetricTile(stringResource(R.string.metric_samples_short), Formatting.count(live.ecgSampleCount), style = Readout.small)
     }
 }
 

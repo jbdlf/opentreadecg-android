@@ -272,6 +272,18 @@ class RecordingEngineActor(
             ringBuffer.clear()
         }
         ringBuffer.appendMicrovolts(batch.microvolts)
+        if (session.ecgSampleCount == 0L) {
+            val preHr = session.pendingPreEcgHr
+            session.pendingPreEcgHr = null
+            if (preHr != null && batch.monotonicNs - preHr.monotonicNs in 0L..PRE_ECG_HR_WINDOW_NS) {
+                csv.onHeartRate(
+                    bpm = preHr.bpm,
+                    rrs = preHr.rrs,
+                    rrsMs = preHr.rrsMs,
+                    arrivalUnixNs = session.clock.nowEpochNs(preHr.monotonicNs),
+                )
+            }
+        }
         try {
             for (i in stamps.indices) {
                 csv.writeSample(stamps[i], batch.microvolts[i])
@@ -326,12 +338,18 @@ class RecordingEngineActor(
             session.engine.onPolarHeartRate(bpm, now)
         }
         if (!session.ecgStopped) {
-            session.csv?.onHeartRate(
-                bpm = packet.bpm,
-                rrs = packet.rrs,
-                rrsMs = packet.rrsMs,
-                arrivalUnixNs = session.clock.nowEpochNs(packet.monotonicNs),
-            )
+            if (session.ecgSampleCount == 0L) {
+                // Keep only the freshest HR packet until the first ECG batch arrives so startup delay
+                // never piles multiple pre-ECG RR intervals onto the opening CSV rows.
+                session.pendingPreEcgHr = packet
+            } else {
+                session.csv?.onHeartRate(
+                    bpm = packet.bpm,
+                    rrs = packet.rrs,
+                    rrsMs = packet.rrsMs,
+                    arrivalUnixNs = session.clock.nowEpochNs(packet.monotonicNs),
+                )
+            }
         }
     }
 
@@ -528,6 +546,7 @@ class RecordingEngineActor(
         var ticker: Job? = null
         var ecgStopped = false
         var ecgSampleCount = 0L
+        var pendingPreEcgHr: HrPacket? = null
         var checkpointFile: File? = null
         var checkpointOffset = 0L
         private var lastEpochMs = clock.startUtcMs
@@ -541,6 +560,7 @@ class RecordingEngineActor(
         private const val NS_PER_MS = 1_000_000L
         private const val HEART_RATE_STALE_NS = 10_000_000_000L
         private const val ECG_VISUAL_BREAK_GAP_NS = 1_000_000_000L
+        private const val PRE_ECG_HR_WINDOW_NS = 1_200_000_000L
         private const val RECENT_MARKERS = 5
         private const val MAX_MARKER_CHARS = 200
         private val VALID_BPM = 30..240

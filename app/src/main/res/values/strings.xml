@@ -130,6 +130,9 @@
     <string name="ecg_gain_1_0">±1.0 mV</string>
     <string name="ecg_gain_1_5">±1.5 mV</string>
     <string name="ecg_gain_2_5">±2.5 mV</string>
+    <string name="ecg_filter_stabilized">Stabilized</string>
+    <string name="ecg_filter_raw">Raw</string>
+    <string name="ecg_toggle_filter">Toggle display baseline filter</string>
     <string name="ecg_paper_scale">Box: 0.2 s × 0.5 mV</string>
     <string name="ecg_live">Live</string>
     <string name="ecg_waiting">Waiting for signal</string>
@@ -144,6 +147,7 @@
     <string name="metric_rr">Latest RR</string>
     <string name="metric_rr_count">RR intervals</string>
     <string name="metric_ecg_samples">ECG samples</string>
+    <string name="metric_samples_short">Samples</string>
     <string name="metric_avg_pace">Average pace</string>
     <string name="metric_ascent">Ascent</string>
     <string name="metric_descent">Descent</string>
