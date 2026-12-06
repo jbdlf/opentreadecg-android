@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenTreadECG</string>
+
+    <string name="notification_channel_name">Recording</string>
+    <string name="notification_channel_description">Shown while a session is being recorded</string>
+    <string name="notification_starting">Starting recording</string>
+    <string name="notification_recording">Recording</string>
+    <string name="notification_paused">Paused</string>
+    <string name="notification_saving">Saving session</string>
+    <string name="notification_sensor_connecting">Waiting for a sensor to connect</string>
+    <string name="notification_mode_h10">Heart sensor</string>
+    <string name="notification_mode_h10_treadmill">Heart sensor and treadmill</string>
+    <string name="notification_mode_treadmill">Treadmill</string>
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_resume">Resume</string>
 </resources>
