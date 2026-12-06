@@ -3,12 +3,14 @@ package org.opentreadecg.app
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import org.opentreadecg.app.ble.ftms.FtmsBleController
 import org.opentreadecg.app.ble.polar.EcgRingBuffer
 import org.opentreadecg.app.ble.polar.PolarH10Controller
@@ -53,6 +55,15 @@ class AppContainer(context: Context) {
     val ecgRingBuffer = EcgRingBuffer()
     val polarController = PolarH10Controller(context, applicationScope, diagnosticLogger)
     val ftmsController = FtmsBleController(context, applicationScope, diagnosticLogger)
+
+    /** Serializes SAF folder grant acquisition, settings updates, and permission release across targets. */
+    val folderGrantMutex = Mutex()
+
+    /** Reserved synchronously when Start is accepted so Home preview cleanup never cuts off a starting session. */
+    private val recordingSensorOwner = AtomicBoolean(false)
+    val isRecordingSensorOwner: Boolean get() = recordingSensorOwner.get()
+    fun reserveSensorsForRecording() = recordingSensorOwner.set(true)
+    fun releaseSensorsFromRecording() = recordingSensorOwner.set(false)
 
     private val clock = object : RecordingClock {
         override fun wallClockMs() = System.currentTimeMillis()

@@ -86,7 +86,12 @@ class RecordingForegroundService : Service() {
         // Every startForegroundService() call must be answered, even when already recording.
         if (!promoteToForeground() || recording) return
         val mode = intent.getStringExtra(EXTRA_MODE)
-            ?.let { name -> RecordingMode.entries.find { it.name == name } } ?: return
+            ?.let { name -> RecordingMode.entries.find { it.name == name } }
+        if (mode == null) {
+            container.releaseSensorsFromRecording()
+            return
+        }
+        container.reserveSensorsForRecording()
         recording = true
         acquireWakeLock()
         startJob = scope.launch {
@@ -99,6 +104,7 @@ class RecordingForegroundService : Service() {
             }
             if (!started) {
                 recording = false
+                container.releaseSensorsFromRecording()
                 disconnectSensors()
                 stopIfDone()
             }
@@ -135,6 +141,7 @@ class RecordingForegroundService : Service() {
                 startJob?.join()
                 if (recording) {
                     recording = false
+                    container.releaseSensorsFromRecording()
                     disconnectSensors()
                     val handoff = launchApplicationFinishAndExport()
                     withTimeoutOrNull(EXPORT_GRACE_MS) { handoff.join() }
@@ -187,9 +194,12 @@ class RecordingForegroundService : Service() {
     override fun onDestroy() {
         if (recording) {
             recording = false
+            container.releaseSensorsFromRecording()
             disconnectSensors()
             // Stopped from outside: application-scoped job still saves and runs auto-export.
             launchApplicationFinishAndExport()
+        } else {
+            container.releaseSensorsFromRecording()
         }
         releaseWakeLock()
         scope.cancel()

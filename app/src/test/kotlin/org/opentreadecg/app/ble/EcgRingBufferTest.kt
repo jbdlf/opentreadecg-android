@@ -75,6 +75,21 @@ class EcgRingBufferTest {
     }
 
     @Test
+    fun nonFiniteSamplesAreIgnored() {
+        val buffer = EcgRingBuffer(8)
+        buffer.appendMv(0.25f)
+        buffer.appendMv(Float.NaN)
+        buffer.appendMv(Float.POSITIVE_INFINITY)
+        buffer.appendMv(Float.NEGATIVE_INFINITY)
+        buffer.appendMv(-0.5f)
+        val dest = FloatArray(8)
+        val snap = buffer.copyLatestInto(dest)
+        assertEquals(2, snap.count)
+        assertEquals(0.25f, dest[0], 0f)
+        assertEquals(-0.5f, dest[1], 0f)
+    }
+
+    @Test
     fun copyLatestIntoDoesNotAllocate() {
         val buffer = EcgRingBuffer()
         repeat(1000) { buffer.appendMv(it.toFloat()) }

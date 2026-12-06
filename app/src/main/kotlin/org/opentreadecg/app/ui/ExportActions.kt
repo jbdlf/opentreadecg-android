@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.opentreadecg.app.AppContainer
 import org.opentreadecg.app.R
@@ -31,7 +33,7 @@ fun AppSettings.folderUri(type: ExportTargetType): String? = when (type) {
     ExportTargetType.WORKOUT_FIT -> fitSafTreeUri
 }
 
-private fun AppSettings.withFolder(type: ExportTargetType, uri: String?, label: String?): AppSettings = when (type) {
+internal fun AppSettings.withFolder(type: ExportTargetType, uri: String?, label: String?): AppSettings = when (type) {
     ExportTargetType.ECG_CSV -> copy(ecgSafTreeUri = uri, ecgSafFolderLabel = label)
     ExportTargetType.WORKOUT_FIT -> copy(fitSafTreeUri = uri, fitSafFolderLabel = label)
 }
@@ -44,6 +46,37 @@ internal fun folderLabel(documentId: String, displayName: String?): String {
 
 fun Context.toast(@StringRes message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
+/**
+ * Serializes SAF tree grant acquisition, settings updates, and permission release across both
+ * export targets so updating one folder can never revoke an active grant for the other target.
+ */
+internal class FolderGrantCoordinator(
+    private val mutex: Mutex,
+    private val readSettings: suspend () -> AppSettings,
+    private val updateSettings: suspend ((AppSettings) -> AppSettings) -> Unit,
+    private val persistGrant: suspend (String) -> Unit,
+    private val releaseGrant: suspend (String) -> Unit,
+) {
+    suspend fun setFolder(
+        type: ExportTargetType,
+        uri: String?,
+        resolveLabel: suspend () -> String? = { null },
+    ) = mutex.withLock {
+        val previous = readSettings().folderUri(type)
+        val label = if (uri != null) {
+            persistGrant(uri)
+            resolveLabel()
+        } else {
+            null
+        }
+        updateSettings { it.withFolder(type, uri, label) }
+        val updated = readSettings()
+        if (previous != null && ExportTargetType.entries.none { updated.folderUri(it) == previous }) {
+            releaseGrant(previous)
+        }
+    }
+}
+
 /** Returns a function that asks for a folder, saves it, then calls [onSaved]. */
 @Composable
 fun rememberFolderPicker(container: AppContainer, onSaved: (ExportTargetType) -> Unit = {}): (ExportTargetType) -> Unit {
@@ -53,16 +86,18 @@ fun rememberFolderPicker(container: AppContainer, onSaved: (ExportTargetType) ->
         val type = pending
         pending = null
         if (uri != null && type != null) {
+            val app = context.applicationContext
             container.applicationScope.launch {
-                try {
-                    container.safGateway.persistTreePermission(uri)
+                val saved = try {
+                    app.coordinator(container).setFolder(type, uri.toString()) {
+                        withContext(Dispatchers.IO) { container.readFolderLabel(uri) }
+                    }
+                    true
                 } catch (_: SecurityException) {
                     withContext(Dispatchers.Main) { context.toast(R.string.sync_folder_denied) }
-                    return@launch
+                    false
                 }
-                val label = withContext(Dispatchers.IO) { container.readFolderLabel(uri) }
-                context.applicationContext.replaceFolder(container, type, uri.toString(), label)
-                onSaved(type)
+                if (saved) onSaved(type)
             }
         }
     }
@@ -76,6 +111,23 @@ fun rememberFolderPicker(container: AppContainer, onSaved: (ExportTargetType) ->
     }
 }
 
+private fun Context.coordinator(container: AppContainer) = FolderGrantCoordinator(
+    mutex = container.folderGrantMutex,
+    readSettings = { container.settingsStore.settings.first() },
+    updateSettings = { transform -> container.settingsStore.update(transform) },
+    persistGrant = { uri -> container.safGateway.persistTreePermission(Uri.parse(uri)) },
+    releaseGrant = { uri ->
+        try {
+            contentResolver.releasePersistableUriPermission(
+                Uri.parse(uri),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {
+            // The grant was already revoked.
+        }
+    },
+)
+
 private fun AppContainer.readFolderLabel(tree: Uri): String {
     val documentId = DocumentsContract.getTreeDocumentId(tree)
     val document = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
@@ -86,18 +138,7 @@ private fun AppContainer.readFolderLabel(tree: Uri): String {
 
 /** Stores a new folder, or clears it when [uri] is null, and gives back access that is no longer used. */
 suspend fun Context.replaceFolder(container: AppContainer, type: ExportTargetType, uri: String?, label: String?) {
-    val previous = container.settingsStore.settings.first().folderUri(type)
-    container.settingsStore.update { it.withFolder(type, uri, label) }
-    val settings = container.settingsStore.settings.first()
-    if (previous == null || ExportTargetType.entries.any { settings.folderUri(it) == previous }) return
-    try {
-        contentResolver.releasePersistableUriPermission(
-            Uri.parse(previous),
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
-    } catch (_: SecurityException) {
-        // The grant was already revoked.
-    }
+    coordinator(container).setFolder(type, uri) { label }
 }
 
 /** Copies one file, even if it was exported before. Outlives the screen that asked for it. */
@@ -119,7 +160,15 @@ fun AppContainer.exportPending(sessionId: String, type: ExportTargetType) {
     }
 }
 
+fun Context.safeStartShare(intent: Intent) {
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        toast(R.string.share_no_app)
+    }
+}
+
 fun Context.shareFiles(container: AppContainer, sessionId: String, fileName: String? = null) {
     val intent = container.shareIntents.shareSession(sessionId, fileName)
-    if (intent == null) toast(R.string.share_unavailable) else startActivity(intent)
+    if (intent == null) toast(R.string.share_unavailable) else safeStartShare(intent)
 }

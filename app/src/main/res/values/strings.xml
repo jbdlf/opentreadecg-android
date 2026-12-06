@@ -289,4 +289,6 @@
     <string name="disclaimer_not_medical">It is not a medical device or a clinical diagnostic tool. It does not detect heart conditions, and its recordings must not be used to diagnose or treat any condition.</string>
     <string name="disclaimer_safety">If you feel unwell during exercise, stop and seek medical help.</string>
     <string name="disclaimer_accept">I understand</string>
+    <string name="share_no_app">No app available to share these files</string>
+    <string name="license_load_error">Could not load license document.</string>
 </resources>

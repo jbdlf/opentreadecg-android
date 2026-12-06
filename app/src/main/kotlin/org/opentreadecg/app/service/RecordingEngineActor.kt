@@ -248,10 +248,16 @@ class RecordingEngineActor(
     }
 
     private suspend fun onEcg(batch: EcgBatch) {
-        ringBuffer.appendMicrovolts(batch.microvolts)
-        val session = active ?: return
-        val csv = session.csv ?: return
-        if (session.ecgStopped) return
+        val session = active
+        if (session == null) {
+            ringBuffer.appendMicrovolts(batch.microvolts)
+            return
+        }
+        val csv = session.csv
+        if (csv == null || session.ecgStopped) {
+            ringBuffer.appendMicrovolts(batch.microvolts)
+            return
+        }
         val stamps = try {
             session.anchorer.anchorBatch(
                 batch.sensorNs,
@@ -262,6 +268,10 @@ class RecordingEngineActor(
             diagnostics.logError("ecg_batch_rejected", e)
             return
         }
+        if (session.anchorer.lastGapNs > ECG_VISUAL_BREAK_GAP_NS) {
+            ringBuffer.clear()
+        }
+        ringBuffer.appendMicrovolts(batch.microvolts)
         try {
             for (i in stamps.indices) {
                 csv.writeSample(stamps[i], batch.microvolts[i])
@@ -530,6 +540,7 @@ class RecordingEngineActor(
     companion object {
         private const val NS_PER_MS = 1_000_000L
         private const val HEART_RATE_STALE_NS = 10_000_000_000L
+        private const val ECG_VISUAL_BREAK_GAP_NS = 1_000_000_000L
         private const val RECENT_MARKERS = 5
         private const val MAX_MARKER_CHARS = 200
         private val VALID_BPM = 30..240

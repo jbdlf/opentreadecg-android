@@ -35,12 +35,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.opentreadecg.app.R
 import org.opentreadecg.app.ble.polar.EcgRingBuffer
 import org.opentreadecg.app.ui.theme.LocalSignalColors
@@ -134,6 +137,7 @@ fun EcgWaveform(
     signalFresh: Boolean,
     noSkinContact: Boolean,
     height: Dp,
+    animate: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var gain by rememberSaveable { mutableStateOf(EcgGain.NORMAL) }
@@ -141,14 +145,27 @@ fun EcgWaveform(
     val colors = MaterialTheme.colorScheme
     val signal = LocalSignalColors.current
     val description = stringResource(R.string.ecg_description)
+    var lifecycleStarted by remember { mutableStateOf(true) }
+    var visibleInViewport by remember { mutableStateOf(true) }
 
-    LaunchedEffect(trace) {
+    LifecycleStartEffect(Unit) {
+        lifecycleStarted = true
+        onStopOrDispose { lifecycleStarted = false }
+    }
+
+    val running = animate && lifecycleStarted && visibleInViewport
+    LaunchedEffect(trace, running) {
+        if (!running) return@LaunchedEffect
         while (true) withFrameNanos(trace.onFrame)
     }
 
     Column(
         modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                val bounds = coords.boundsInWindow()
+                visibleInViewport = !bounds.isEmpty && bounds.width > 1f && bounds.height > 1f
+            }
             .animateContentSize()
             .height(height)
             .clip(MaterialTheme.shapes.medium)

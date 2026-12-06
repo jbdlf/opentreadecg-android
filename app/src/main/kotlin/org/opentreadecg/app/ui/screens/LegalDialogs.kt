@@ -94,9 +94,19 @@ internal fun licenseParagraphs(text: String): List<String> {
 fun LicenseViewer(document: LicenseDocument, onClose: () -> Unit) {
     val assets = LocalContext.current.assets
     var paragraphs by remember { mutableStateOf(emptyList<String>()) }
+    var loadFailed by remember { mutableStateOf(false) }
     LaunchedEffect(document) {
-        paragraphs = withContext(Dispatchers.IO) {
-            licenseParagraphs(assets.open(document.asset).bufferedReader().use { it.readText() })
+        loadFailed = false
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                licenseParagraphs(assets.open(document.asset).bufferedReader().use { it.readText() })
+            }.getOrNull()
+        }
+        if (loaded == null) {
+            loadFailed = true
+            paragraphs = emptyList()
+        } else {
+            paragraphs = loaded
         }
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -122,7 +132,11 @@ fun LicenseViewer(document: LicenseDocument, onClose: () -> Unit) {
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(paragraphs) { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    if (loadFailed) {
+                        item { Text(stringResource(R.string.license_load_error), style = MaterialTheme.typography.bodyMedium) }
+                    } else {
+                        items(paragraphs) { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    }
                 }
             }
         }

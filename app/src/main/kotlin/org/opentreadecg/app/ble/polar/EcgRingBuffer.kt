@@ -30,7 +30,10 @@ class EcgRingBuffer(val capacity: Int = 780) {
     private var size = 0
     private var writeSeq = 0L
 
-    fun appendMv(mv: Float) = synchronized(lock) { appendLocked(mv) }
+    fun appendMv(mv: Float) {
+        if (!mv.isFinite()) return
+        synchronized(lock) { appendLocked(mv) }
+    }
 
     /** Appends a whole BLE batch under a single lock acquisition. */
     fun appendMicrovolts(microvolts: IntArray) = synchronized(lock) {

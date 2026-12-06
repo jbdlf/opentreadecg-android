@@ -296,6 +296,7 @@ private fun EcgPane(live: LiveRecordingSnapshot, buffer: EcgRingBuffer, height: 
         signalFresh = live.h10SignalFresh,
         noSkinContact = live.h10ContactSupported && live.h10ContactStatus == false,
         height = height,
+        animate = live.workoutState == WorkoutState.RECORDING,
     )
 }
 
@@ -599,7 +600,6 @@ private fun Controls(
                 actions.lap,
             )
         }
-        // A resting recording has no pause button, but the notification can still pause it.
         if (paused) {
             ControlButton(
                 Icons.Rounded.PlayArrow,
@@ -608,7 +608,7 @@ private fun Controls(
                 enabled,
                 actions.resume,
             )
-        } else if (mode.usesTreadmill) {
+        } else {
             ControlButton(
                 Icons.Rounded.Pause,
                 stringResource(R.string.control_pause),

@@ -263,7 +263,10 @@ private fun HomeRoute(
             start = {
                 chosenMode = mode
                 container.recordingActor.warn(null)
-                starting = RecordingForegroundService.start(context, mode)
+                container.reserveSensorsForRecording()
+                val launched = RecordingForegroundService.start(context, mode)
+                if (!launched) container.releaseSensorsFromRecording()
+                starting = launched
             },
         ),
         contentPadding = padding,
@@ -319,7 +322,7 @@ private fun SensorPreviewEffect(
     treadmill: String?,
     profile: InclineScaleProfile,
 ) {
-    fun recording() = container.recordingState.value.activeSessionId != null
+    fun recording() = container.isRecordingSensorOwner || container.recordingState.value.activeSessionId != null
     val currentProfile by rememberUpdatedState(profile)
     LifecycleStartEffect(h10Id) {
         if (h10Id != null && !recording()) container.polarController.connect(h10Id)
@@ -435,7 +438,7 @@ private fun SettingsRoute(container: AppContainer, settings: AppSettings, paddin
             shareDiagnostics = {
                 scope.launch {
                     val intent = container.shareIntents.shareDiagnostics()
-                    if (intent == null) context.toast(R.string.diagnostics_empty) else context.startActivity(intent)
+                    if (intent == null) context.toast(R.string.diagnostics_empty) else context.safeStartShare(intent)
                 }
             },
             clearDiagnostics = {

@@ -289,4 +289,6 @@
     <string name="disclaimer_not_medical">Ele não é um dispositivo médico nem uma ferramenta de diagnóstico clínico. Não detecta problemas cardíacos, e suas gravações não devem ser usadas para diagnosticar ou tratar qualquer condição.</string>
     <string name="disclaimer_safety">Se você se sentir mal durante o exercício, pare e procure ajuda médica.</string>
     <string name="disclaimer_accept">Entendi</string>
+    <string name="share_no_app">Nenhum aplicativo disponível para compartilhar estes arquivos</string>
+    <string name="license_load_error">Não foi possível carregar o documento de licença.</string>
 </resources>
