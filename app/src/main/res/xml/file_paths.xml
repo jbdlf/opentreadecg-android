@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Finalized shareable CSV and FIT session artifacts only (internal journals stay in filesDir/sessions/ and are never exposed). -->
+    <files-path
+        name="artifacts"
+        path="artifacts/" />
+    <!-- Optional private diagnostic logs shared only when explicitly requested by the user. -->
+    <files-path
+        name="diagnostics"
+        path="diagnostics/" />
+</paths>

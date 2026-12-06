@@ -1,0 +1,21 @@
+OpenTreadECG
+Copyright 2026 OpenTreadECG Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Third-Party Software Notices
+================================================================================
+
+1. Polar BLE SDK for Android (`com.github.polarofficial:polar-ble-sdk`)
+   Copyright (c) Polar Electro Oy. All rights reserved.
+   Licensed under the Polar Software Development Kit Limited License Agreement
+   (`Polar_SDK_License.txt`, bundled in `app/src/main/assets/licenses/`).
+
+   OpenTreadECG is an independent open-source application and is not affiliated
+   with, endorsed by, or sponsored by Polar Electro Oy. "Polar" and "Polar H10"
+   are trademarks of Polar Electro Oy and are referenced solely to describe
+   hardware interoperability.
+
+   Neither OpenTreadECG nor Polar BLE SDK is intended for medical, clinical,
+   or life-supporting use.

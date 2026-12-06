@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run pure JVM :core tests
+        run: ./gradlew :core:test --stacktrace
+
+      - name: Run Android unit tests and assemble Debug APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Set up Python & verify synthetic ECG CSV / FIT contracts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fitdecode and verify contracts
+        run: |
+          pip install --no-cache-dir fitdecode
+          python3 scripts/verify_contracts.py
