@@ -6,8 +6,15 @@ import org.opentreadecg.core.ftms.FtmsTreadmillReading
 class WorkoutSessionEngine(
     val autoLapDistanceM: Double? = 1000.0,
     val hrZones: HrZoneConfig = HrZoneConfig(),
+    val ftmsStaleMs: Long = 5_000L,
+    val maxFallbackDtSec: Double = 5.0,
 ) {
-    init { require(autoLapDistanceM == null || (autoLapDistanceM.isFinite() && autoLapDistanceM > 0)) }
+    init {
+        require(autoLapDistanceM == null || (autoLapDistanceM.isFinite() && autoLapDistanceM > 0))
+        require(ftmsStaleMs > 0)
+        require(maxFallbackDtSec.isFinite() && maxFallbackDtSec > 0)
+    }
+
     var state = WorkoutState.IDLE
         private set
     var distanceM = 0.0
@@ -21,11 +28,17 @@ class WorkoutSessionEngine(
     val currentAltitudeM get() = totalAscentM - totalDescentM
     var latestFtms: FtmsTreadmillReading? = null
         private set
+
     private var seenOdometer = false
     private var previousDistance: Int? = null
     private var previousEnergy: Int? = null
+    private var lastEnergyMs: Long? = null
     private var estimatedSinceEnergyCounter = 0.0
     private var lastReadingMs: Long? = null
+    private var lastSpeedMs: Double? = null
+    private var lastSpeedTimeMs = 0L
+    private var lastInclinePct: Double? = null
+    private var lastInclineTimeMs = 0L
     private var polarBpm: Int? = null
     private var polarTimeMs = 0L
     private var startMs = 0L
@@ -59,16 +72,37 @@ class WorkoutSessionEngine(
     fun onFtmsDisconnected() {
         previousDistance = null
         previousEnergy = null
+        lastEnergyMs = null
         estimatedSinceEnergyCounter = 0.0
         lastReadingMs = null
+        lastSpeedMs = null
+        lastInclinePct = null
         latestFtms = null
     }
 
     fun onFtmsReading(reading: FtmsTreadmillReading, nowEpochMs: Long) {
         if (state != WorkoutState.RECORDING || reading.moreData) return
-        val dt = lastReadingMs?.let { (nowEpochMs - it).coerceAtLeast(0) / 1000.0 } ?: 0.0
+        val rawDtSec = lastReadingMs?.let { (nowEpochMs - it).coerceAtLeast(0L) / 1000.0 } ?: 0.0
+        val fallbackDtSec = rawDtSec.coerceAtMost(maxFallbackDtSec)
         lastReadingMs = nowEpochMs
         latestFtms = reading
+
+        reading.speedKmh?.let {
+            lastSpeedMs = it / 3.6
+            lastSpeedTimeMs = nowEpochMs
+        }
+        reading.inclinePct?.let {
+            lastInclinePct = it
+            lastInclineTimeMs = nowEpochMs
+        }
+
+        val activeSpeedMs = reading.speedKmh?.div(3.6)
+            ?: lastSpeedMs?.takeIf { nowEpochMs - lastSpeedTimeMs in 0..ftmsStaleMs }
+            ?: 0.0
+        val activeInclinePct = reading.inclinePct
+            ?: lastInclinePct?.takeIf { nowEpochMs - lastInclineTimeMs in 0..ftmsStaleMs }
+            ?: 0.0
+
         val raw = reading.totalDistanceM
         val delta = when {
             raw != null -> {
@@ -77,25 +111,31 @@ class WorkoutSessionEngine(
                 seenOdometer = true
                 if (change in 0..50) change.toDouble() else 0.0
             }
-            !seenOdometer -> (reading.speedKmh ?: 0.0) / 3.6 * dt
+            !seenOdometer -> activeSpeedMs * fallbackDtSec
             else -> 0.0
         }
         distanceM += delta
-        val rise = delta * (reading.inclinePct ?: 0.0) / 100
+        val rise = delta * activeInclinePct / 100.0
         totalAscentM += rise.coerceAtLeast(0.0)
         totalDescentM += (-rise).coerceAtLeast(0.0)
 
         val energy = reading.totalEnergyKcal?.takeIf { it in 0..65534 }
         if (energy != null) {
-            previousEnergy?.let {
-                // A cumulative delta can include calories already estimated from intervening rate packets.
-                caloriesKcal += (energy - it - estimatedSinceEnergyCounter).coerceAtLeast(0.0)
+            val prev = previousEnergy
+            if (prev != null) {
+                val energyDtSec = lastEnergyMs?.let { (nowEpochMs - it).coerceAtLeast(0L) / 1000.0 } ?: 1.0
+                val maxPlausibleDelta = maxOf(5.0, energyDtSec * 1.5)
+                val deltaKcal = (energy - prev).toDouble()
+                if (deltaKcal in 0.0..maxPlausibleDelta) {
+                    caloriesKcal += (deltaKcal - estimatedSinceEnergyCounter).coerceAtLeast(0.0)
+                }
             }
             estimatedSinceEnergyCounter = 0.0
             previousEnergy = energy
+            lastEnergyMs = nowEpochMs
         } else {
             reading.energyPerMinKcal?.takeIf { it in 0..254 }?.let {
-                val estimate = it * dt / 60
+                val estimate = it * fallbackDtSec / 60.0
                 caloriesKcal += estimate
                 estimatedSinceEnergyCounter += estimate
             }
@@ -106,7 +146,7 @@ class WorkoutSessionEngine(
     }
 
     fun onPolarHeartRate(bpm: Int, nowEpochMs: Long) {
-        if (bpm in 30..240 && state != WorkoutState.FINISHED) {
+        if (bpm in 30..240 && (state == WorkoutState.RECORDING || state == WorkoutState.PAUSED)) {
             polarBpm = bpm
             polarTimeMs = nowEpochMs
         }
@@ -117,41 +157,67 @@ class WorkoutSessionEngine(
         val second = nowEpochMs / 1000
         if (samples.lastOrNull()?.timestampEpochSec?.let { second <= it } == true) return null
         val bpm = polarBpm?.takeIf { nowEpochMs - polarTimeMs in 0..10_000 }
-        return WorkoutSample(second, distanceM, latestFtms?.speedKmh?.div(3.6), currentAltitudeM,
-            latestFtms?.inclinePct, bpm, bpm?.let(hrZones::zone)).also(samples::add)
+        val freshSpeed = lastSpeedMs?.takeIf { nowEpochMs - lastSpeedTimeMs in 0..ftmsStaleMs }
+        val freshIncline = lastInclinePct?.takeIf { nowEpochMs - lastInclineTimeMs in 0..ftmsStaleMs }
+        return WorkoutSample(
+            timestampEpochSec = second,
+            distanceM = distanceM,
+            speedMs = freshSpeed,
+            altitudeM = currentAltitudeM,
+            inclinePct = freshIncline,
+            heartRateBpm = bpm,
+            hrZone = bpm?.let(hrZones::zone),
+        ).also(samples::add)
     }
 
-    fun pause(nowEpochMs: Long) {
-        check(state == WorkoutState.RECORDING)
+    fun pause(nowEpochMs: Long): Boolean {
+        if (state != WorkoutState.RECORDING) return false
         completedTimerMs = timerMs(nowEpochMs)
         state = WorkoutState.PAUSED
         events += TimerEvent(nowEpochMs / 1000, TimerEventType.STOP, samples.size)
+        return true
     }
 
-    fun resume(nowEpochMs: Long) {
-        check(state == WorkoutState.PAUSED)
+    fun resume(nowEpochMs: Long): Boolean {
+        if (state != WorkoutState.PAUSED) return false
         onFtmsDisconnected()
         startSegment(nowEpochMs)
+        return true
     }
 
     fun timerMs(nowEpochMs: Long): Long = completedTimerMs +
         if (state == WorkoutState.RECORDING) (nowEpochMs - segmentStartMs).coerceAtLeast(0) else 0L
 
-    fun triggerManualLap(nowEpochMs: Long) {
-        check(state == WorkoutState.RECORDING)
+    fun triggerManualLap(nowEpochMs: Long): Boolean {
+        if (state != WorkoutState.RECORDING) return false
         closeLap(nowEpochMs, LapTrigger.MANUAL)
+        return true
     }
 
-    fun addMarker(text: String, nowEpochMs: Long) {
-        check(state == WorkoutState.RECORDING || state == WorkoutState.PAUSED)
+    fun addMarker(text: String, nowEpochMs: Long): Boolean {
+        if (state != WorkoutState.RECORDING && state != WorkoutState.PAUSED) return false
         markers += WorkoutMarker(nowEpochMs, text)
+        return true
     }
+
+    fun currentLapNumber(): Int = laps.size + 1
+
+    fun currentLapDistanceM(): Double = (distanceM - lapStartDistance).coerceAtLeast(0.0)
 
     private fun closeLap(now: Long, trigger: LapTrigger) {
         val timer = timerMs(now)
-        laps += WorkoutLap(trigger, lapStartMs, now, timer - lapStartTimerMs, distanceM - lapStartDistance,
-            caloriesKcal - lapStartEnergy, totalAscentM - lapStartAscent, totalDescentM - lapStartDescent,
-            lapStartSample, samples.size - lapStartSample)
+        laps += WorkoutLap(
+            trigger = trigger,
+            startEpochMs = lapStartMs,
+            endEpochMs = now,
+            timerMs = timer - lapStartTimerMs,
+            distanceM = distanceM - lapStartDistance,
+            caloriesKcal = caloriesKcal - lapStartEnergy,
+            totalAscentM = totalAscentM - lapStartAscent,
+            totalDescentM = totalDescentM - lapStartDescent,
+            firstSampleIndex = lapStartSample,
+            sampleCount = samples.size - lapStartSample,
+        )
         lapStartMs = now
         lapStartTimerMs = timer
         lapStartDistance = distanceM
@@ -163,11 +229,25 @@ class WorkoutSessionEngine(
 
     fun finish(nowEpochMs: Long): WorkoutResult {
         check(state == WorkoutState.RECORDING || state == WorkoutState.PAUSED)
-        closeLap(nowEpochMs, LapTrigger.SESSION_END)
+        val hasTrailingProgress = timerMs(nowEpochMs) > lapStartTimerMs || distanceM > lapStartDistance
+        if (laps.isEmpty() || hasTrailingProgress) {
+            closeLap(nowEpochMs, LapTrigger.SESSION_END)
+        }
         completedTimerMs = timerMs(nowEpochMs)
         state = WorkoutState.FINISHED
         events += TimerEvent(nowEpochMs / 1000, TimerEventType.STOP_ALL, samples.size)
-        return WorkoutResult(startMs, nowEpochMs, completedTimerMs, distanceM, caloriesKcal, totalAscentM,
-            totalDescentM, samples.toList(), laps.toList(), events.toList(), markers.toList())
+        return WorkoutResult(
+            startEpochMs = startMs,
+            endEpochMs = nowEpochMs,
+            timerMs = completedTimerMs,
+            distanceM = distanceM,
+            caloriesKcal = caloriesKcal,
+            totalAscentM = totalAscentM,
+            totalDescentM = totalDescentM,
+            samples = samples.toList(),
+            laps = laps.toList(),
+            timerEvents = events.toList(),
+            markers = markers.toList(),
+        )
     }
 }

@@ -107,4 +107,21 @@ class FtmsTest {
         a.accept(inclineFragment, 0)
         assertNull(a.accept(bytes(8, 0, 0, 0, 255, 127, 255, 127), 1)!!.inclinePct)
     }
+
+    @Test fun legacySingleBytePaceFallbackPreservesFollowingFields() {
+        // flags: bit 5 (inst pace), bit 6 (avg pace), bit 7 (energy), bit 8 (hr) = 0x01E0
+        val legacyPacket = bytes(
+            0xE0, 0x01,
+            0xE8, 0x03, // speed = 10.00 km/h
+            2,          // 1-byte inst pace = 0.2 km/min (~150 s/500m)
+            2,          // 1-byte avg pace = 0.2 km/min
+            50, 0, 300, 0, 5, // energy total=50, perHour=300, perMin=5
+            142,        // grip HR = 142
+        )
+        assertNull(parser.parse(legacyPacket))
+        val decoded = parser.parseWithLegacyPaceFallback(legacyPacket)!!
+        assertEquals(10.0, decoded.speedKmh)
+        assertEquals(50, decoded.totalEnergyKcal)
+        assertEquals(142, decoded.treadmillGripHrBpm)
+    }
 }

@@ -125,7 +125,65 @@ class WorkoutTest {
         assertEquals(1000L, result.laps.single().timerMs)
         assertEquals(LapTrigger.SESSION_END, result.laps.single().trigger)
         assertEquals(WorkoutState.FINISHED, engine.state)
-        assertThrows(IllegalStateException::class.java) { engine.resume(4000) }
+        assertFalse(engine.resume(4000))
+    }
+
+    @Test fun silenceExpiresFtmsCapsFallbackDtAndPreservesSplitIncline() {
+        val e = WorkoutSessionEngine().apply { start(0) }
+        // Alternating complete packets: incline packet then distance packet
+        e.onFtmsReading(FtmsTreadmillReading(speedKmh = 10.8, inclinePct = 10.0), 1000)
+        e.onFtmsReading(FtmsTreadmillReading(speedKmh = 10.8, totalDistanceM = 100), 2000)
+        e.onFtmsReading(FtmsTreadmillReading(speedKmh = 10.8, totalDistanceM = 140), 3000)
+        assertEquals(4.0, e.totalAscentM, 1e-6)
+        assertEquals(10.0, e.tick(3000)!!.inclinePct)
+
+        // Silence for 10 minutes: tick must expire speed & incline, and speed fallback caps dt
+        val staleTick = e.tick(600_000)!!
+        assertNull(staleTick.speedMs)
+        assertNull(staleTick.inclinePct)
+
+        val fallbackEngine = WorkoutSessionEngine().apply { start(0) }
+        fallbackEngine.onFtmsReading(FtmsTreadmillReading(speedKmh = 10.8, energyPerMinKcal = 12), 1000)
+        fallbackEngine.onFtmsReading(FtmsTreadmillReading(speedKmh = 10.8, energyPerMinKcal = 12), 601_000)
+        // dt capped at 5 s -> 3 m/s * 5 s = 15 m, 12 kcal/min * 5/60 = 1 kcal
+        assertEquals(15.0, fallbackEngine.distanceM, 1e-6)
+        assertEquals(1.0, fallbackEngine.caloriesKcal, 1e-6)
+    }
+
+    @Test fun energyJumpGuardBlocksCounterSpikeAndIdleHrIgnoredForReplayParity() {
+        val e = WorkoutSessionEngine()
+        e.onPolarHeartRate(120, 0) // ignored while IDLE
+        e.start(1000)
+        assertNull(e.tick(1000)!!.heartRateBpm)
+        e.onFtmsReading(FtmsTreadmillReading(totalEnergyKcal = 500), 1000)
+        e.onFtmsReading(FtmsTreadmillReading(totalEnergyKcal = 0), 2000)
+        e.onFtmsReading(FtmsTreadmillReading(totalEnergyKcal = 500), 3000) // implausible +500 kcal in 1 s
+        assertEquals(0.0, e.caloriesKcal, 1e-6)
+    }
+
+    @Test fun manualLapAtFinishSkipsEmptyTrailingLapAndReplaySurvivesInvalidTransitions() {
+        val e = WorkoutSessionEngine().apply { start(0) }
+        e.onFtmsReading(FtmsTreadmillReading(totalDistanceM = 0), 0)
+        e.onFtmsReading(FtmsTreadmillReading(totalDistanceM = 200), 5000)
+        assertTrue(e.triggerManualLap(5000))
+        val res = e.finish(5000)
+        assertEquals(1, res.laps.size)
+        assertEquals(LapTrigger.MANUAL, res.laps.single().trigger)
+
+        val badJournal = sequenceOf(
+            Start(0),
+            Ftms(0, FtmsTreadmillReading(totalDistanceM = 0)),
+            Ftms(5000, FtmsTreadmillReading(totalDistanceM = 40)),
+            Pause(5000),
+            ManualLap(6000), // invalid while paused — must not abort replay
+            Finish(7000),
+        )
+        val replayed = replayWorkout(badJournal)
+        assertEquals(40.0, replayed.distanceM)
+        assertEquals(1, replayed.laps.size)
+
+        val clock = SessionClock(startUtcMs = 1_700_000_000_000L, startMonotonicMs = 50_000L)
+        assertEquals(1_700_000_005_000L, clock.nowEpochMs(55_000L))
     }
 
     @Test fun journalRoundTripReplaysLiveResultAndFinalizesInterruptedTail() {

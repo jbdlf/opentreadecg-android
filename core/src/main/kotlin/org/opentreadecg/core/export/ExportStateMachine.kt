@@ -19,7 +19,9 @@ data class ArtifactExportRecord(
     val attempts: Int = 0,
     val lastError: String? = null,
 ) {
-    init { require(sha256Hex.matches(Regex("[a-fA-F0-9]{64}"))) }
+    init {
+        require(sha256Hex.matches(Regex("[a-fA-F0-9]{64}")))
+    }
 }
 
 fun sha256Hex(input: InputStream): String {
@@ -32,17 +34,28 @@ fun sha256Hex(input: InputStream): String {
     }
     return hash.digest().joinToString("") { "%02x".format(java.util.Locale.US, it) }
 }
+
 fun sha256Hex(file: File): String = file.inputStream().use(::sha256Hex)
 
 object ExportStateMachine {
-    fun begin(record: ArtifactExportRecord, destinationTreeUri: String): ArtifactExportRecord {
+    fun begin(
+        record: ArtifactExportRecord,
+        destinationTreeUri: String,
+        forceReexport: Boolean = false,
+    ): ArtifactExportRecord {
         require(destinationTreeUri.isNotBlank())
         val sameTree = destinationTreeUri == record.destinationTreeUri
-        if (sameTree && record.status in setOf(ExportStatus.EXPORTING, ExportStatus.EXPORTED)) return record
+        if (sameTree && record.status == ExportStatus.EXPORTING) return record
+        if (sameTree && record.status == ExportStatus.EXPORTED && !forceReexport) return record
         check(record.status != ExportStatus.EXPORTING)
-        return record.copy(status = ExportStatus.EXPORTING, attempts = record.attempts + 1,
-            destinationTreeUri = destinationTreeUri, exportedDocumentUri = record.exportedDocumentUri.takeIf { sameTree },
-            lastError = null)
+        val reuseUri = sameTree && !(forceReexport && record.status == ExportStatus.EXPORTED)
+        return record.copy(
+            status = ExportStatus.EXPORTING,
+            attempts = record.attempts + 1,
+            destinationTreeUri = destinationTreeUri,
+            exportedDocumentUri = record.exportedDocumentUri.takeIf { reuseUri },
+            lastError = null,
+        )
     }
 
     fun documentCreated(record: ArtifactExportRecord, uri: String): ArtifactExportRecord {
@@ -53,8 +66,16 @@ object ExportStateMachine {
 
     fun verify(record: ArtifactExportRecord, displayName: String, actualSha256Hex: String): ArtifactExportRecord {
         check(record.status == ExportStatus.EXPORTING && record.exportedDocumentUri != null)
-        if (displayName != record.expectedFileName) return fail(record, "name_mismatch")
-        if (!record.sha256Hex.equals(actualSha256Hex, ignoreCase = true)) return fail(record, "sha256_mismatch")
+        if (displayName != record.expectedFileName) {
+            return record.copy(
+                status = ExportStatus.FAILED,
+                exportedDocumentUri = null,
+                lastError = "name_mismatch",
+            )
+        }
+        if (!record.sha256Hex.equals(actualSha256Hex, ignoreCase = true)) {
+            return fail(record, "sha256_mismatch")
+        }
         return record.copy(status = ExportStatus.EXPORTED)
     }
 

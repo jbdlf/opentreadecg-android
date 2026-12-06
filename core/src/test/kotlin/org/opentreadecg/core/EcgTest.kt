@@ -47,6 +47,64 @@ class EcgTest {
         assertEquals(2, a.clockResetCount)
     }
 
+    @Test fun continuousBatchesSurviveBleStallsLateFirstBatchAnd12hCrystalDrift() {
+        val step = 7_692_308L
+        val a = EcgTimestampAnchorer()
+        var sensor = 1_000_000_000L
+        var mono = 5_000_000_000L
+
+        // Batch 1 arrives 2.5 s late; subsequent batches arrive cleanly
+        val b1 = LongArray(73) { i -> sensor + i * step }
+        val u1 = a.anchorBatch(b1, epoch, mono + 2_500_000_000L)
+        sensor = b1.last() + step
+
+        // Simulate 5-second BLE stall followed by burst delivery of 10 intact batches
+        mono += 7_500_000_000L
+        var prevLast = u1.last()
+        repeat(10) {
+            val batch = LongArray(73) { i -> sensor + i * step }
+            val mapped = a.anchorBatch(batch, epoch + mono, mono)
+            assertEquals(step, mapped.first() - prevLast)
+            for (i in 1 until mapped.size) assertEquals(step, mapped[i] - mapped[i - 1])
+            prevLast = mapped.last()
+            sensor = batch.last() + step
+            mono += 1_000_000L // burst delivery 1 ms apart
+        }
+        assertEquals(0, a.clockResetCount)
+
+        // Simulate 12 hours of continuous streaming with +50 ppm crystal offset (~2.16 s cumulative)
+        val bLate = LongArray(73) { i -> sensor + i * step }
+        val uLate = a.anchorBatch(bLate, epoch + 12L * 3600_000_000_000L, mono + 12L * 3600_000_000_000L + 2_160_000_000L)
+        assertEquals(0, a.clockResetCount)
+        assertEquals(step, uLate.first() - prevLast)
+        for (i in 1 until uLate.size) assertEquals(step, uLate[i] - uLate[i - 1])
+
+        // Simulate true sensor clock rollback where re-anchored batch would land behind last emitted timestamp
+        val rollbackBatch = LongArray(73) { i -> 100_000_000L + i * step }
+        val uRollback = a.anchorBatch(rollbackBatch, epoch, mono)
+        assertEquals(1, a.clockResetCount)
+        assertEquals(step, uRollback.first() - uLate.last())
+        for (i in 1 until uRollback.size) assertEquals(step, uRollback[i] - uRollback[i - 1])
+    }
+
+    @Test fun durableSyncedOffsetOnlyAdvancesOnSyncAndLatestHrReplacesQueue() {
+        val w = EcgCsvWriter(dir, "durable")
+        repeat(10) { w.onHeartRate(100 + it, rrsMs = listOf(800), arrivalUnixNs = epoch - 20_000_000_000L) }
+        w.onHeartRate(145, rrsMs = listOf(650), arrivalUnixNs = epoch)
+        w.writeSample(epoch, 500)
+        assertNotNull(w.currentPartFile())
+        assertEquals(0L, w.lastSyncedByteOffset())
+        assertTrue(w.currentPartByteOffset() > 0L)
+        w.flushAndSync()
+        assertEquals(w.currentPartByteOffset(), w.lastSyncedByteOffset())
+        val result = w.close()
+        val lines = result.parts.single().file.readLines()
+        assertEquals(2, lines.size)
+        // Latest HR (145) attached once; fresh RR (650.00) attached; 10 stale RRs (> 15s old) kept in trailingRrMs
+        assertTrue(lines[1].endsWith(",145,650.00,"))
+        assertEquals(10, result.trailingRrMs.size)
+    }
+
     @Test fun fifoRrPlacementMarkerQuotesAndTrailingEvents() {
         val writer = EcgCsvWriter(dir, "trace")
         val oldLocale = Locale.getDefault()
