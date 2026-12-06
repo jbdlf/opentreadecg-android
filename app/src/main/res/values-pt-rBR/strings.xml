@@ -14,4 +14,279 @@
     <string name="notification_mode_treadmill">Esteira</string>
     <string name="notification_action_pause">Pausar</string>
     <string name="notification_action_resume">Retomar</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Voltar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_close">Fechar</string>
+    <string name="action_dismiss">Dispensar</string>
+    <string name="action_save">Salvar</string>
+
+    <!-- Navigation -->
+    <string name="tab_record">Gravar</string>
+    <string name="tab_history">Histórico</string>
+    <string name="tab_settings">Ajustes</string>
+
+    <!-- Units and values -->
+    <string name="unit_bpm">bpm</string>
+    <string name="unit_kcal">kcal</string>
+    <string name="unit_km">km</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_m">m</string>
+    <string name="unit_min_km">min/km</string>
+    <string name="unit_ms">ms</string>
+    <string name="unit_percent" formatted="false">%</string>
+    <string name="value_ascent">↑ %1$s m</string>
+    <string name="value_avg_bpm">média %1$d bpm</string>
+    <string name="value_battery">Bateria %1$d%%</string>
+    <string name="value_bpm">%1$d bpm</string>
+    <string name="value_km">%1$s km</string>
+    <string name="value_samples">%1$s amostras</string>
+
+    <!-- Recording modes -->
+    <string name="mode_h10_title">Somente H10</string>
+    <string name="mode_h10_subtitle">ECG e gravação de VFC sob demanda</string>
+    <string name="mode_both_title">H10 + esteira</string>
+    <string name="mode_both_subtitle">Treino completo na esteira com ECG</string>
+    <string name="mode_treadmill_title">Somente esteira</string>
+    <string name="mode_treadmill_subtitle">Treino na esteira (.FIT)</string>
+
+    <!-- Start screen -->
+    <string name="home_title">Nova gravação</string>
+    <string name="home_sensors">Sensores</string>
+    <string name="start_recording">Iniciar gravação</string>
+    <string name="start_starting">Iniciando…</string>
+    <string name="start_hint_bluetooth">Libere o Bluetooth para iniciar</string>
+    <string name="start_hint_pair">Pareie os sensores acima para iniciar</string>
+    <string name="device_h10">Polar H10</string>
+    <string name="device_h10_kind">Sensor cardíaco</string>
+    <string name="device_treadmill">Esteira</string>
+    <string name="device_treadmill_kind">Esteira Bluetooth</string>
+    <string name="device_not_paired">Ainda não pareado</string>
+    <string name="device_scan">Buscar</string>
+    <string name="device_change">Trocar</string>
+    <string name="connection_disconnected">Desconectado</string>
+    <string name="connection_connecting">Conectando</string>
+    <string name="connection_connected">Conectado</string>
+    <string name="connection_reconnecting">Reconectando</string>
+    <string name="connection_error">Sem conexão</string>
+    <string name="contact_good">Bom contato</string>
+    <string name="contact_none">Sem contato com a pele</string>
+
+    <!-- Bluetooth access -->
+    <string name="permission_title">Conecte seus sensores</string>
+    <string name="permission_text">O OpenTreadECG precisa da permissão Dispositivos por perto para encontrar seu sensor cardíaco e sua esteira. Ele nunca usa sua localização. As notificações são opcionais e mostram a gravação enquanto o app está em segundo plano.</string>
+    <string name="permission_allow">Permitir acesso</string>
+    <string name="permission_blocked_text">A permissão Dispositivos por perto está desativada. Ative-a nas configurações do app no sistema para gravar.</string>
+    <string name="permission_open_settings">Abrir configurações</string>
+    <string name="bluetooth_off_title">Bluetooth desligado</string>
+    <string name="bluetooth_off_text">Ligue-o para conectar seus sensores.</string>
+    <string name="bluetooth_turn_on">Ligar</string>
+
+    <!-- Device search -->
+    <string name="scan_title_h10">Encontre seu Polar H10</string>
+    <string name="scan_hint_h10">Umedeça os eletrodos da cinta e coloque-a. O sensor liga ao tocar a pele.</string>
+    <string name="scan_title_treadmill">Encontre sua esteira</string>
+    <string name="scan_hint_treadmill">Ligue a esteira e desconecte-a de outros apps.</string>
+    <string name="scan_searching">Buscando por perto…</string>
+    <string name="scan_none_found">Nenhum dispositivo encontrado. Aproxime-se e busque de novo.</string>
+    <string name="scan_failed">Não foi possível buscar. Verifique se o Bluetooth está ligado e tente de novo.</string>
+    <string name="scan_again">Buscar de novo</string>
+    <string name="scan_pair">Parear</string>
+    <string name="scan_pair_with_profile">Parear com %1$s</string>
+    <string name="signal_strong">Sinal forte</string>
+    <string name="signal_medium">Sinal médio</string>
+    <string name="signal_weak">Sinal fraco</string>
+
+    <!-- Treadmill incline scale -->
+    <string name="incline_badge">Inclinação: %1$s</string>
+    <string name="incline_standard">Padrão 1:1</string>
+    <string name="incline_standard_hint">Usa a inclinação exatamente como a esteira envia</string>
+    <string name="incline_matrix" formatted="false">Matrix / Vision 15% (×0.15)</string>
+    <string name="incline_matrix_hint" formatted="false">Para painéis que enviam 100 quando a esteira está em 15%</string>
+    <string name="incline_custom">Personalizada</string>
+    <string name="incline_custom_hint">Multiplica a inclinação pelo seu próprio fator</string>
+    <string name="incline_custom_value">Personalizada (×%1$s)</string>
+    <string name="incline_use_suggested">Usar %1$s</string>
+    <string name="incline_dialog_title">Escala de inclinação da esteira</string>
+    <string name="incline_dialog_text">Altere somente se a inclinação no app for diferente da mostrada na esteira.</string>
+    <string name="incline_factor">Fator</string>
+    <string name="incline_factor_range">De 0.01 a 5.0</string>
+    <string name="incline_no_treadmill">Pareie uma esteira para escolher a escala</string>
+
+    <!-- Recording screen -->
+    <string name="state_recording">Gravando</string>
+    <string name="state_paused_elapsed">Pausado · %1$s no total</string>
+    <string name="state_saving">Salvando sua gravação…</string>
+    <string name="pill_h10">H10 · %1$s</string>
+    <string name="pill_h10_battery">H10 · %1$d%%</string>
+    <string name="pill_h10_no_contact">H10 · Sem contato</string>
+    <string name="pill_treadmill_ok">Esteira OK</string>
+    <string name="pill_treadmill">Esteira · %1$s</string>
+    <string name="ecg_description">Traçado de ECG ao vivo</string>
+    <string name="ecg_change_scale">Alterar a escala do ECG</string>
+    <string name="ecg_expand">Ampliar ECG</string>
+    <string name="ecg_collapse">Reduzir ECG</string>
+    <string name="ecg_gain_1_0">±1.0 mV</string>
+    <string name="ecg_gain_1_5">±1.5 mV</string>
+    <string name="ecg_gain_2_5">±2.5 mV</string>
+    <string name="ecg_paper_scale">Quadro: 0.2 s × 0.5 mV</string>
+    <string name="ecg_live">Ao vivo</string>
+    <string name="ecg_waiting">Aguardando sinal</string>
+    <string name="ecg_no_contact">Sem contato com a pele. Umedeça a cinta.</string>
+    <string name="metric_with_unit">%1$s (%2$s)</string>
+    <string name="metric_speed">Velocidade</string>
+    <string name="metric_pace">Ritmo</string>
+    <string name="metric_distance">Distância</string>
+    <string name="metric_incline">Inclinação</string>
+    <string name="metric_calories">Calorias</string>
+    <string name="metric_heart_rate">Freq. cardíaca</string>
+    <string name="metric_rr">Último RR</string>
+    <string name="metric_rr_count">Intervalos RR</string>
+    <string name="metric_ecg_samples">Amostras ECG</string>
+    <string name="metric_avg_pace">Ritmo médio</string>
+    <string name="metric_ascent">Subida</string>
+    <string name="metric_descent">Descida</string>
+    <string name="metric_laps">Voltas</string>
+    <string name="metric_avg_hr">FC média</string>
+    <string name="metric_max_hr">FC máxima</string>
+    <string name="zone_1">Zona 1</string>
+    <string name="zone_2">Zona 2</string>
+    <string name="zone_3">Zona 3</string>
+    <string name="zone_waiting">Aguardando frequência cardíaca</string>
+    <string name="lap_number">Volta %1$d</string>
+    <string name="lap_distance">%1$s km</string>
+    <string name="lap_progress">%1$s / %2$s km</string>
+    <string name="control_lap">Volta</string>
+    <string name="control_pause">Pausar</string>
+    <string name="control_resume">Retomar</string>
+    <string name="control_finish">Concluir</string>
+
+    <!-- Markers -->
+    <string name="marker_supine">Deitado</string>
+    <string name="marker_standing">Em pé</string>
+    <string name="marker_effort_start">Início do esforço</string>
+    <string name="marker_effort_end">Fim do esforço</string>
+    <string name="marker_custom">Outro</string>
+    <string name="marker_hint">Toque para marcar este momento na gravação</string>
+    <string name="marker_last">%1$s marcado às %2$s</string>
+    <string name="marker_dialog_title">Adicionar marcador</string>
+    <string name="marker_dialog_label">Texto do marcador</string>
+    <string name="marker_dialog_hint">É salvo no momento em que você toca em Adicionar</string>
+    <string name="marker_dialog_add">Adicionar</string>
+
+    <!-- Leaving and finishing a recording -->
+    <string name="leave_title">Gravação em andamento</string>
+    <string name="leave_text">Você pode sair do app e a gravação continua em segundo plano.</string>
+    <string name="leave_background">Sair do app</string>
+    <string name="leave_stay">Ficar</string>
+    <string name="finish_title">Concluir a gravação?</string>
+    <string name="finish_text">A gravação para e seus arquivos são salvos neste celular.</string>
+    <string name="finish_confirm">Concluir</string>
+    <string name="finish_keep_recording">Continuar gravando</string>
+
+    <!-- Warnings -->
+    <string name="warning_storage_error">O armazenamento do celular não está respondendo. Alguns dados podem não ser salvos. Verifique o espaço livre.</string>
+    <string name="warning_ecg_storage_error">O ECG não pode mais ser salvo por um problema de armazenamento. O treino continua.</string>
+    <string name="warning_ecg_limit_reached">O ECG atingiu a duração máxima de uma gravação e parou. O treino continua.</string>
+    <string name="warning_finalize_failed">Não foi possível criar os arquivos. Seus dados estão seguros, e o app tenta de novo na próxima vez que for aberto.</string>
+    <string name="warning_device_not_configured">Pareie os sensores deste modo antes de gravar.</string>
+    <string name="warning_service_start_failed">Não foi possível iniciar a gravação. Verifique o acesso ao Bluetooth e tente de novo.</string>
+    <string name="warning_unknown">Algo deu errado. Confira sua gravação.</string>
+
+    <!-- Summary -->
+    <string name="summary_title">Resumo da sessão</string>
+    <string name="summary_files">Arquivos</string>
+    <string name="summary_markers">Marcadores</string>
+    <string name="summary_no_files">Esta sessão não tem arquivos porque nenhum dado dos sensores chegou.</string>
+    <string name="summary_delete">Excluir sessão</string>
+    <string name="delete_title">Excluir esta sessão?</string>
+    <string name="delete_text">Ela é removida deste celular de forma definitiva. As cópias exportadas ou compartilhadas continuam onde estão.</string>
+    <string name="delete_confirm">Excluir</string>
+    <string name="file_ecg">ECG e RR (.csv)</string>
+    <string name="file_fit">Treino (.fit)</string>
+    <string name="share_to_apps">Enviar · Drive, Dropbox…</string>
+    <string name="share_all">Enviar tudo · Drive, Dropbox…</string>
+    <string name="share_unavailable">Estes arquivos não estão mais disponíveis.</string>
+
+    <!-- Export -->
+    <string name="export_local_only">Só no celular</string>
+    <string name="export_exporting">Exportando</string>
+    <string name="export_exported">Exportado</string>
+    <string name="export_failed">Falhou</string>
+    <string name="export_needs_retry">Tentar de novo</string>
+    <string name="export_no_files">Sem arquivos</string>
+    <string name="export_action">Exportar</string>
+    <string name="export_again">Reexportar</string>
+    <string name="export_retry">Repetir</string>
+    <string name="export_change_folder">Trocar pasta</string>
+    <string name="export_error_folder">Não foi possível abrir a pasta. Ela pode ter sido movida ou o acesso foi removido. Escolha-a de novo.</string>
+    <string name="export_error_local_missing">O arquivo original não está mais neste celular.</string>
+    <string name="export_error_name">A pasta renomeou o arquivo, e a cópia não foi mantida. Tente de novo ou escolha outra pasta.</string>
+    <string name="export_error_interrupted">A exportação foi interrompida. Tente de novo.</string>
+    <string name="export_error_generic">Não foi possível copiar o arquivo. Sua gravação está segura neste celular.</string>
+
+    <!-- History -->
+    <string name="history_title">Histórico</string>
+    <string name="history_open">Abrir resumo</string>
+    <string name="history_empty_title">Nenhuma gravação ainda</string>
+    <string name="history_empty_text">Suas sessões concluídas aparecem aqui, prontas para rever e compartilhar.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_sync">Nuvem e pastas</string>
+    <string name="settings_training">Treino e calibração da esteira</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_app_language">Idioma do app</string>
+    <string name="settings_diagnostics">Diagnóstico (privado)</string>
+    <string name="settings_about">Sobre e licenças</string>
+    <string name="sync_ecg_folder">Pasta do ECG (CSV)</string>
+    <string name="sync_fit_folder">Pasta dos treinos (FIT)</string>
+    <string name="sync_folder_none">Nenhuma pasta escolhida</string>
+    <string name="sync_folder_set">Pasta escolhida</string>
+    <string name="sync_choose">Escolher pasta</string>
+    <string name="sync_clear">Remover</string>
+    <string name="sync_auto_export">Exportar ao concluir</string>
+    <string name="sync_auto_export_hint">Copia os novos arquivos para as pastas acima ao fim da sessão</string>
+    <string name="sync_guide_title">Backup no Google Drive ou Dropbox</string>
+    <string name="sync_guide_folders">Escolha pastas que um app de sincronização já envia, como DriveSync, Autosync, FolderSync ou Syncthing. Assim, cada nova sessão tem backup automático, sem conta no OpenTreadECG.</string>
+    <string name="sync_guide_share">Prefere enviar por conta própria? Toque no botão de envio em qualquer sessão e escolha Drive, Dropbox ou outro app.</string>
+    <string name="sync_tip_title">Backup automático</string>
+    <string name="sync_tip_text">Escolha uma pasta uma vez e as novas sessões são copiadas para ela ao concluir.</string>
+    <string name="sync_tip_action">Configurar</string>
+    <string name="sync_folder_denied">O Android não manteve o acesso a essa pasta. Escolha outra.</string>
+    <string name="sync_no_picker">Este celular não tem um app para escolher pastas.</string>
+    <string name="zones_title">Zonas de frequência cardíaca</string>
+    <string name="zones_summary">LT1 %1$d · LT2 %2$d bpm</string>
+    <string name="zones_text">A zona 1 fica abaixo do LT1, a zona 2 vai do LT1 ao LT2, e a zona 3 começa no LT2.</string>
+    <string name="zones_lt1">LT1 (primeiro limiar)</string>
+    <string name="zones_lt2">LT2 (segundo limiar)</string>
+    <string name="zones_rule">Use de 30 a 230 bpm, com LT1 abaixo de LT2.</string>
+    <string name="auto_lap_title">Volta automática a cada 1 km</string>
+    <string name="auto_lap_hint">O botão Volta sempre funciona e reinicia o quilômetro</string>
+    <string name="language_system">Padrão do sistema</string>
+    <string name="language_english">English</string>
+    <string name="language_portuguese">Português (Brasil)</string>
+    <string name="diagnostics_toggle">Registro de diagnóstico</string>
+    <string name="diagnostics_hint">Ajuda a encontrar problemas de conexão</string>
+    <string name="diagnostics_privacy">O registro fica neste celular e nunca é enviado nem copiado para suas pastas de sincronização. Ele contém apenas eventos técnicos, sem dados cardíacos nem identificação dos dispositivos. Só sai do celular se você compartilhar.</string>
+    <string name="diagnostics_share">Compartilhar</string>
+    <string name="diagnostics_clear">Apagar</string>
+    <string name="diagnostics_empty">Ainda não há registros.</string>
+    <string name="diagnostics_cleared">Registros apagados.</string>
+    <string name="about_version">Versão %1$s</string>
+    <string name="about_notice_hint">Somente para registro pessoal e pesquisa</string>
+    <string name="license_app">Licença do OpenTreadECG</string>
+    <string name="license_app_hint">Apache License 2.0</string>
+    <string name="license_notice">Avisos de terceiros</string>
+    <string name="license_notice_hint">Créditos e marcas</string>
+    <string name="license_polar">Licença do SDK da Polar</string>
+    <string name="license_polar_hint">Termos da biblioteca do sensor</string>
+
+    <!-- Non-medical notice -->
+    <string name="disclaimer_title">Não é um dispositivo médico</string>
+    <string name="disclaimer_purpose">O OpenTreadECG serve para registro pessoal de treinos e pesquisa.</string>
+    <string name="disclaimer_not_medical">Ele não é um dispositivo médico nem uma ferramenta de diagnóstico clínico. Não detecta problemas cardíacos, e suas gravações não devem ser usadas para diagnosticar ou tratar qualquer condição.</string>
+    <string name="disclaimer_safety">Se você se sentir mal durante o exercício, pare e procure ajuda médica.</string>
+    <string name="disclaimer_accept">Entendi</string>
 </resources>

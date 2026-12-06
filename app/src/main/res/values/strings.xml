@@ -14,4 +14,279 @@
     <string name="notification_mode_treadmill">Treadmill</string>
     <string name="notification_action_pause">Pause</string>
     <string name="notification_action_resume">Resume</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_save">Save</string>
+
+    <!-- Navigation -->
+    <string name="tab_record">Record</string>
+    <string name="tab_history">History</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Units and values -->
+    <string name="unit_bpm">bpm</string>
+    <string name="unit_kcal">kcal</string>
+    <string name="unit_km">km</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_m">m</string>
+    <string name="unit_min_km">min/km</string>
+    <string name="unit_ms">ms</string>
+    <string name="unit_percent" formatted="false">%</string>
+    <string name="value_ascent">↑ %1$s m</string>
+    <string name="value_avg_bpm">avg %1$d bpm</string>
+    <string name="value_battery">Battery %1$d%%</string>
+    <string name="value_bpm">%1$d bpm</string>
+    <string name="value_km">%1$s km</string>
+    <string name="value_samples">%1$s samples</string>
+
+    <!-- Recording modes -->
+    <string name="mode_h10_title">H10 only</string>
+    <string name="mode_h10_subtitle">ECG and on-demand HRV recording</string>
+    <string name="mode_both_title">H10 + treadmill</string>
+    <string name="mode_both_subtitle">Full treadmill workout with ECG</string>
+    <string name="mode_treadmill_title">Treadmill only</string>
+    <string name="mode_treadmill_subtitle">Treadmill workout (.FIT)</string>
+
+    <!-- Start screen -->
+    <string name="home_title">New recording</string>
+    <string name="home_sensors">Sensors</string>
+    <string name="start_recording">Start recording</string>
+    <string name="start_starting">Starting…</string>
+    <string name="start_hint_bluetooth">Turn on Bluetooth access to start</string>
+    <string name="start_hint_pair">Pair the sensors above to start</string>
+    <string name="device_h10">Polar H10</string>
+    <string name="device_h10_kind">Heart sensor</string>
+    <string name="device_treadmill">Treadmill</string>
+    <string name="device_treadmill_kind">Bluetooth treadmill</string>
+    <string name="device_not_paired">Not paired yet</string>
+    <string name="device_scan">Scan</string>
+    <string name="device_change">Change</string>
+    <string name="connection_disconnected">Not connected</string>
+    <string name="connection_connecting">Connecting</string>
+    <string name="connection_connected">Connected</string>
+    <string name="connection_reconnecting">Reconnecting</string>
+    <string name="connection_error">Can’t connect</string>
+    <string name="contact_good">Good contact</string>
+    <string name="contact_none">No skin contact</string>
+
+    <!-- Bluetooth access -->
+    <string name="permission_title">Connect to your sensors</string>
+    <string name="permission_text">OpenTreadECG needs the Nearby devices permission to find your heart sensor and treadmill. It never uses your location. Notifications are optional and show the recording while the app is in the background.</string>
+    <string name="permission_allow">Allow access</string>
+    <string name="permission_blocked_text">The Nearby devices permission is turned off. Turn it on in the app’s system settings to record.</string>
+    <string name="permission_open_settings">Open settings</string>
+    <string name="bluetooth_off_title">Bluetooth is off</string>
+    <string name="bluetooth_off_text">Turn it on to connect your sensors.</string>
+    <string name="bluetooth_turn_on">Turn on</string>
+
+    <!-- Device search -->
+    <string name="scan_title_h10">Find your Polar H10</string>
+    <string name="scan_hint_h10">Moisten the strap electrodes and put it on. The sensor wakes up on skin contact.</string>
+    <string name="scan_title_treadmill">Find your treadmill</string>
+    <string name="scan_hint_treadmill">Turn on the treadmill and disconnect it from other apps.</string>
+    <string name="scan_searching">Searching nearby…</string>
+    <string name="scan_none_found">No device found. Move closer and search again.</string>
+    <string name="scan_failed">The search couldn’t run. Check that Bluetooth is on and try again.</string>
+    <string name="scan_again">Search again</string>
+    <string name="scan_pair">Pair</string>
+    <string name="scan_pair_with_profile">Pair with %1$s</string>
+    <string name="signal_strong">Strong signal</string>
+    <string name="signal_medium">Medium signal</string>
+    <string name="signal_weak">Weak signal</string>
+
+    <!-- Treadmill incline scale -->
+    <string name="incline_badge">Incline: %1$s</string>
+    <string name="incline_standard">Standard 1:1</string>
+    <string name="incline_standard_hint">Uses the incline exactly as the treadmill sends it</string>
+    <string name="incline_matrix" formatted="false">Matrix / Vision 15% (×0.15)</string>
+    <string name="incline_matrix_hint" formatted="false">For consoles that send 100 when the deck is at 15%</string>
+    <string name="incline_custom">Custom</string>
+    <string name="incline_custom_hint">Multiplies the incline by your own factor</string>
+    <string name="incline_custom_value">Custom (×%1$s)</string>
+    <string name="incline_use_suggested">Use %1$s</string>
+    <string name="incline_dialog_title">Treadmill incline scale</string>
+    <string name="incline_dialog_text">Change this only if the incline in the app differs from the treadmill display.</string>
+    <string name="incline_factor">Factor</string>
+    <string name="incline_factor_range">From 0.01 to 5.0</string>
+    <string name="incline_no_treadmill">Pair a treadmill to choose its scale</string>
+
+    <!-- Recording screen -->
+    <string name="state_recording">Recording</string>
+    <string name="state_paused_elapsed">Paused · %1$s total</string>
+    <string name="state_saving">Saving your recording…</string>
+    <string name="pill_h10">H10 · %1$s</string>
+    <string name="pill_h10_battery">H10 · %1$d%%</string>
+    <string name="pill_h10_no_contact">H10 · No skin contact</string>
+    <string name="pill_treadmill_ok">Treadmill OK</string>
+    <string name="pill_treadmill">Treadmill · %1$s</string>
+    <string name="ecg_description">Live ECG trace</string>
+    <string name="ecg_change_scale">Change the ECG scale</string>
+    <string name="ecg_expand">Enlarge ECG</string>
+    <string name="ecg_collapse">Shrink ECG</string>
+    <string name="ecg_gain_1_0">±1.0 mV</string>
+    <string name="ecg_gain_1_5">±1.5 mV</string>
+    <string name="ecg_gain_2_5">±2.5 mV</string>
+    <string name="ecg_paper_scale">Box: 0.2 s × 0.5 mV</string>
+    <string name="ecg_live">Live</string>
+    <string name="ecg_waiting">Waiting for signal</string>
+    <string name="ecg_no_contact">No skin contact. Moisten the strap.</string>
+    <string name="metric_with_unit">%1$s (%2$s)</string>
+    <string name="metric_speed">Speed</string>
+    <string name="metric_pace">Pace</string>
+    <string name="metric_distance">Distance</string>
+    <string name="metric_incline">Incline</string>
+    <string name="metric_calories">Calories</string>
+    <string name="metric_heart_rate">Heart rate</string>
+    <string name="metric_rr">Latest RR</string>
+    <string name="metric_rr_count">RR intervals</string>
+    <string name="metric_ecg_samples">ECG samples</string>
+    <string name="metric_avg_pace">Average pace</string>
+    <string name="metric_ascent">Ascent</string>
+    <string name="metric_descent">Descent</string>
+    <string name="metric_laps">Laps</string>
+    <string name="metric_avg_hr">Average heart rate</string>
+    <string name="metric_max_hr">Maximum heart rate</string>
+    <string name="zone_1">Zone 1</string>
+    <string name="zone_2">Zone 2</string>
+    <string name="zone_3">Zone 3</string>
+    <string name="zone_waiting">Waiting for heart rate</string>
+    <string name="lap_number">Lap %1$d</string>
+    <string name="lap_distance">%1$s km</string>
+    <string name="lap_progress">%1$s / %2$s km</string>
+    <string name="control_lap">Lap</string>
+    <string name="control_pause">Pause</string>
+    <string name="control_resume">Resume</string>
+    <string name="control_finish">Finish</string>
+
+    <!-- Markers -->
+    <string name="marker_supine">Supine</string>
+    <string name="marker_standing">Standing</string>
+    <string name="marker_effort_start">Effort start</string>
+    <string name="marker_effort_end">Effort end</string>
+    <string name="marker_custom">Custom</string>
+    <string name="marker_hint">Tap to mark this moment in the recording</string>
+    <string name="marker_last">%1$s marked at %2$s</string>
+    <string name="marker_dialog_title">Add a marker</string>
+    <string name="marker_dialog_label">Marker text</string>
+    <string name="marker_dialog_hint">It is saved at the moment you tap Add</string>
+    <string name="marker_dialog_add">Add</string>
+
+    <!-- Leaving and finishing a recording -->
+    <string name="leave_title">Recording in progress</string>
+    <string name="leave_text">You can leave the app and the recording continues in the background.</string>
+    <string name="leave_background">Leave app</string>
+    <string name="leave_stay">Stay</string>
+    <string name="finish_title">Finish recording?</string>
+    <string name="finish_text">The recording stops and your files are saved on this phone.</string>
+    <string name="finish_confirm">Finish</string>
+    <string name="finish_keep_recording">Keep recording</string>
+
+    <!-- Warnings -->
+    <string name="warning_storage_error">The phone’s storage isn’t responding. Some data may not be saved. Check the free space.</string>
+    <string name="warning_ecg_storage_error">The ECG can no longer be saved because of a storage problem. The workout continues.</string>
+    <string name="warning_ecg_limit_reached">The ECG reached the maximum length for one recording and stopped. The workout continues.</string>
+    <string name="warning_finalize_failed">The files couldn’t be created. Your data is safe, and the app tries again the next time it starts.</string>
+    <string name="warning_device_not_configured">Pair the sensors for this mode before recording.</string>
+    <string name="warning_service_start_failed">The recording couldn’t start. Check Bluetooth access and try again.</string>
+    <string name="warning_unknown">Something went wrong. Check your recording.</string>
+
+    <!-- Summary -->
+    <string name="summary_title">Session summary</string>
+    <string name="summary_files">Files</string>
+    <string name="summary_markers">Markers</string>
+    <string name="summary_no_files">This session has no files because no sensor data arrived.</string>
+    <string name="summary_delete">Delete session</string>
+    <string name="delete_title">Delete this session?</string>
+    <string name="delete_text">It is removed from this phone for good. Copies you exported or shared stay where they are.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="file_ecg">ECG and RR (.csv)</string>
+    <string name="file_fit">Workout (.fit)</string>
+    <string name="share_to_apps">Share · Drive, Dropbox…</string>
+    <string name="share_all">Share all · Drive, Dropbox…</string>
+    <string name="share_unavailable">These files are no longer available.</string>
+
+    <!-- Export -->
+    <string name="export_local_only">Local only</string>
+    <string name="export_exporting">Exporting</string>
+    <string name="export_exported">Exported</string>
+    <string name="export_failed">Failed</string>
+    <string name="export_needs_retry">Needs retry</string>
+    <string name="export_no_files">No files</string>
+    <string name="export_action">Export</string>
+    <string name="export_again">Re-export</string>
+    <string name="export_retry">Retry</string>
+    <string name="export_change_folder">Change folder</string>
+    <string name="export_error_folder">The folder can’t be opened. It may have been moved or access was removed. Choose it again.</string>
+    <string name="export_error_local_missing">The original file is missing from this phone.</string>
+    <string name="export_error_name">The folder renamed the file, so the copy was not kept. Try again or choose another folder.</string>
+    <string name="export_error_interrupted">The export was interrupted. Try again.</string>
+    <string name="export_error_generic">The file couldn’t be copied. Your recording is safe on this phone.</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_open">Open summary</string>
+    <string name="history_empty_title">No recordings yet</string>
+    <string name="history_empty_text">Your finished sessions appear here, ready to review and share.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_sync">Cloud &amp; folder sync</string>
+    <string name="settings_training">Training &amp; treadmill calibration</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_app_language">App language</string>
+    <string name="settings_diagnostics">Diagnostics (private)</string>
+    <string name="settings_about">About &amp; licenses</string>
+    <string name="sync_ecg_folder">ECG CSV folder</string>
+    <string name="sync_fit_folder">FIT workout folder</string>
+    <string name="sync_folder_none">No folder chosen</string>
+    <string name="sync_folder_set">Folder chosen</string>
+    <string name="sync_choose">Choose folder</string>
+    <string name="sync_clear">Clear</string>
+    <string name="sync_auto_export">Auto-export on finish</string>
+    <string name="sync_auto_export_hint">Copies new files to the folders above when a session ends</string>
+    <string name="sync_guide_title">Back up to Google Drive or Dropbox</string>
+    <string name="sync_guide_folders">Choose folders that a sync app already uploads, such as DriveSync, Autosync, FolderSync or Syncthing. Every new session is then backed up automatically, with no account in OpenTreadECG.</string>
+    <string name="sync_guide_share">Prefer to send files yourself? Tap the share button in any session and pick Drive, Dropbox or another app.</string>
+    <string name="sync_tip_title">Back up automatically</string>
+    <string name="sync_tip_text">Choose a folder once and new sessions are copied there when you finish.</string>
+    <string name="sync_tip_action">Set up sync</string>
+    <string name="sync_folder_denied">Android didn’t keep access to that folder. Choose another one.</string>
+    <string name="sync_no_picker">This phone has no app for choosing folders.</string>
+    <string name="zones_title">Heart rate zones</string>
+    <string name="zones_summary">LT1 %1$d · LT2 %2$d bpm</string>
+    <string name="zones_text">Zone 1 is below LT1, zone 2 is from LT1 to LT2, and zone 3 starts at LT2.</string>
+    <string name="zones_lt1">LT1 (first threshold)</string>
+    <string name="zones_lt2">LT2 (second threshold)</string>
+    <string name="zones_rule">Use 30 to 230 bpm, with LT1 below LT2.</string>
+    <string name="auto_lap_title">Auto-lap every 1 km</string>
+    <string name="auto_lap_hint">The Lap button always works and restarts the kilometre</string>
+    <string name="language_system">System default</string>
+    <string name="language_english">English</string>
+    <string name="language_portuguese">Português (Brasil)</string>
+    <string name="diagnostics_toggle">Diagnostic log</string>
+    <string name="diagnostics_hint">Helps find connection problems</string>
+    <string name="diagnostics_privacy">The log stays on this phone and is never uploaded or copied to your sync folders. It contains technical events only, without heart data or device IDs. It leaves the phone only if you share it.</string>
+    <string name="diagnostics_share">Share logs</string>
+    <string name="diagnostics_clear">Clear logs</string>
+    <string name="diagnostics_empty">There are no logs yet.</string>
+    <string name="diagnostics_cleared">Logs cleared.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_notice_hint">For personal logging and research only</string>
+    <string name="license_app">OpenTreadECG license</string>
+    <string name="license_app_hint">Apache License 2.0</string>
+    <string name="license_notice">Third-party notices</string>
+    <string name="license_notice_hint">Credits and trademarks</string>
+    <string name="license_polar">Polar SDK license</string>
+    <string name="license_polar_hint">Terms for the sensor library</string>
+
+    <!-- Non-medical notice -->
+    <string name="disclaimer_title">Not a medical device</string>
+    <string name="disclaimer_purpose">OpenTreadECG is for personal workout logging and research.</string>
+    <string name="disclaimer_not_medical">It is not a medical device or a clinical diagnostic tool. It does not detect heart conditions, and its recordings must not be used to diagnose or treat any condition.</string>
+    <string name="disclaimer_safety">If you feel unwell during exercise, stop and seek medical help.</string>
+    <string name="disclaimer_accept">I understand</string>
 </resources>
